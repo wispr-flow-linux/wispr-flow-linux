@@ -17,7 +17,8 @@
 #   pattern   the literal or regex; no tabs
 #
 # Counts verified on 1.6.897, 1.6.937, 1.6.1209 and 1.6.1264, and on
-# 1.6.1337 with the upstream Linux-read count moved from 4 to 5.
+# 1.6.1337 with five upstream Linux reads. 1.6.1655 has four Linux reads
+# and removes the fetch-link picker handler.
 helper-resolver	main	F	1	the Dev-Mac helper log line	Running Dev Mac Helper service
 helper-resolver	main	F	1	the packaged-Windows helper log line	Running packaged Windows Helper service
 helper-resolver	main	F	1	the missing-helper error	Helper service script path not found
@@ -36,7 +37,6 @@ linux-cosmic-overlay	main	F	1	the status-window rebuild log	Tried to show/hide s
 linux-cosmic-overlay	main	F	1	the AppReady startup status-window call	.AnalyticsEventKey.AppReady,
 linux-disable-pill-drag	main	F	1	the drag-overlay state log line	[Drag Overlay]: Setting drag overlay state to
 linux-status-picker-anchor	main	F	1	the auto-polish picker log line	Showing auto polish picker
-linux-status-picker-anchor	main	F	1	the fetch-link picker forward handler	.ShowFetchLinkPicker,!1,
 linux-status-picker-anchor	main	F	1	the extension bubble menu log line	Showing extension context menu
 linux-status-picker-anchor	main	F	1	the shortcut-join drawer log line	Showing shortcut join drawer
 linux-status-picker-anchor	main	P	2	the DidHide cursor point sent to the status window	\.statusWindow,[\w$]+\.[\w$]+\.DidHide,\{cursorScreenPoint:[\w$]+\.screen\.getCursorScreenPoint\(\)\}
@@ -57,11 +57,6 @@ linux-renderer-treat-as-windows	renderer/*	F	1+	the per-renderer isWindows bind	
 linux-status-compact	main	P	1	the bottom-centred status-window bounds return	return\{x:[\w$]+\+\([\w$]+-([\w$]+)\)/2,y:[\w$]+\+[\w$]+-([\w$]+),width:\1,height:\2\}
 linux-meeting-loopback	main	F	1	the MeetingDisplayMedia Linux skip log line	[MeetingDisplayMedia] Skipping handler install on Linux (no system loopback path)
 linux-renderer-raw-loopback	renderer/hub	F	2	the system-audio display-media requests	getDisplayMedia({audio:!0,video:!1})
-# upstream: the five Linux reads in 1.6.1337, each audited as needing no
-# patch: a `ps` fallback to /proc/<pid>/stat, a home-dir resolver arm, a
-# longer action timeout, MeetingDisplayMedia skipping its loopback handler
-# (since patched, #61),
-# and (new since 1.6.1264) the credential store refusing Electron's
-# basic_text safeStorage backend, i.e. no Secret Service keyring
-# (docs/troubleshooting.md).
-upstream	main	F	5	upstream's own Linux platform reads (a new one means a re-audit)	"linux"===process.platform
+# Four upstream Linux reads remain in 1.6.1655, including the meeting
+# capture skip patched above.
+upstream	main	F	4	upstream's own Linux platform reads (a new one means a re-audit)	"linux"===process.platform
