@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for Wispr Flow updates
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=6h
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

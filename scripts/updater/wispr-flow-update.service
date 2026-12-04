@@ -1,0 +1,13 @@
+[Unit]
+Description=Install Wispr Flow updates from GitHub Releases
+Documentation=https://github.com/shirubasoft/wispr-flow-linux
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/wispr-flow-update auto
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+TimeoutStartSec=30min

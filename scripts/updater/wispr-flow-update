@@ -1,0 +1,412 @@
+#!/usr/bin/env bash
+#===============================================================================
+# wispr-flow-update -- install and update Wispr Flow from this fork's GitHub
+# Releases.
+#
+# The packages (deb, pacman, rpm) install this script as
+# /usr/bin/wispr-flow-update and enable wispr-flow-update.timer, which runs
+# `wispr-flow-update auto` as root a few times a day. The same script also
+# bootstraps a first install:
+#
+#   curl -fsSL https://raw.githubusercontent.com/shirubasoft/wispr-flow-linux/main/scripts/updater/wispr-flow-update \
+#     | sudo bash -s -- install
+#
+# Commands:
+#   check     Print the installed and latest versions. Exit 0 when up to
+#             date, 10 when an update is available, 1 on error.
+#   install   Install the latest release if it is newer (or if Wispr Flow is
+#             not installed). Needs root; re-runs itself with sudo or pkexec.
+#             --force reinstalls the latest release even when up to date.
+#   auto      What the systemd timer runs: install (or only notify, when
+#             AUTO_INSTALL=no) and send a desktop notification to logged-in
+#             users.
+#   version   Print the installed version.
+#
+# Configuration (optional): /etc/wispr-flow/update.conf, shell syntax.
+#   AUTO_INSTALL=yes     yes: the timer installs updates; no: notify only
+#   UPDATE_REPO=shirubasoft/wispr-flow-linux   GitHub owner/repo to follow
+#
+# Each release carries two small assets this script reads:
+#   release.txt  -- `tag=<git tag>` and `version=<package version>` lines
+#   SHA256SUMS   -- sha256sum output for every package asset
+# Every download is checked against SHA256SUMS from the same release before
+# the package manager sees it.
+#===============================================================================
+set -uo pipefail
+
+readonly CONF_FILE='/etc/wispr-flow/update.conf'
+readonly PKG_NAME='wispr-flow'
+readonly APP_DIR="/usr/lib/$PKG_NAME"
+readonly VERSION_FILE="$APP_DIR/VERSION"
+CACHE_DIR='/var/cache/wispr-flow-update'
+readonly LOCK_FILE='/run/wispr-flow-update.lock'
+readonly EXIT_UPDATE_AVAILABLE=10
+
+UPDATE_REPO='shirubasoft/wispr-flow-linux'
+AUTO_INSTALL='yes'
+
+# Set by resolve_latest.
+latest_tag=''
+latest_version=''
+sums_file=''
+# Set by do_install when it installs a package.
+installed_now=''
+
+log() { printf 'wispr-flow-update: %s\n' "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+load_config() {
+	if [[ -r $CONF_FILE ]]; then
+		# shellcheck source=/dev/null
+		source "$CONF_FILE" || log "could not read $CONF_FILE; using defaults"
+	fi
+	[[ $UPDATE_REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+		|| die "invalid UPDATE_REPO '$UPDATE_REPO'"
+}
+
+# --- package format + version ------------------------------------------------
+
+deb_installed() {
+	command -v dpkg-query >/dev/null 2>&1 || return 1
+	[[ $(dpkg-query -W -f='${Status}' "$PKG_NAME" 2>/dev/null) \
+		== *'install ok installed' ]]
+}
+
+# Prints deb | pacman | rpm for the package manager that owns (or would own)
+# Wispr Flow on this machine.
+detect_format() {
+	if command -v pacman >/dev/null 2>&1 \
+		&& pacman -Q "$PKG_NAME" >/dev/null 2>&1; then
+		echo pacman
+	elif deb_installed; then
+		echo deb
+	elif command -v rpm >/dev/null 2>&1 \
+		&& rpm -q "$PKG_NAME" >/dev/null 2>&1; then
+		echo rpm
+	elif command -v pacman >/dev/null 2>&1; then
+		echo pacman
+	elif command -v apt-get >/dev/null 2>&1; then
+		echo deb
+	elif command -v dnf >/dev/null 2>&1 \
+		|| command -v zypper >/dev/null 2>&1; then
+		echo rpm
+	else
+		return 1
+	fi
+}
+
+# Prints the installed package version in the release form
+# <wisprVer>-<repoVer> (e.g. 1.6.1337-1.0.5.1), or nothing when not installed.
+installed_version() {
+	local v=''
+	if [[ -r $VERSION_FILE ]]; then
+		v=$(tr -d '[:space:]' < "$VERSION_FILE")
+	elif deb_installed; then
+		v=$(dpkg-query -W -f='${Version}' "$PKG_NAME" 2>/dev/null)
+	elif command -v pacman >/dev/null 2>&1 \
+		&& pacman -Q "$PKG_NAME" >/dev/null 2>&1; then
+		# pacman: <wisprVer>_<repoVer>-<pkgrel>
+		v=$(pacman -Q "$PKG_NAME" | awk '{print $2}')
+		v="${v%-*}"
+		v="${v/_/-}"
+	elif command -v rpm >/dev/null 2>&1 \
+		&& rpm -q "$PKG_NAME" >/dev/null 2>&1; then
+		# rpm: Version <wisprVer>, Release <repoVer>
+		v=$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$PKG_NAME" 2>/dev/null)
+	fi
+	printf '%s' "$v"
+}
+
+# True when version $1 is strictly newer than version $2.
+version_gt() {
+	[[ $1 != "$2" ]] || return 1
+	[[ $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1) == "$1" ]]
+}
+
+# Prints the release-asset glob for this format + machine architecture.
+asset_glob() {
+	local fmt="$1" machine
+	machine=$(uname -m)
+	case "$fmt:$machine" in
+		deb:x86_64)     echo "${PKG_NAME}_*_amd64.deb" ;;
+		deb:aarch64)    echo "${PKG_NAME}_*_arm64.deb" ;;
+		pacman:x86_64)  echo "${PKG_NAME}-*-x86_64.pkg.tar.zst" ;;
+		rpm:x86_64)     echo "${PKG_NAME}-*.x86_64.rpm" ;;
+		rpm:aarch64)    echo "${PKG_NAME}-*.aarch64.rpm" ;;
+		*) return 1 ;;
+	esac
+}
+
+# --- release metadata ----------------------------------------------------------
+
+fetch() {
+	curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 20 \
+		-A 'wispr-flow-update' "$@"
+}
+
+# Reads release.txt + SHA256SUMS of the latest release into latest_tag,
+# latest_version and the file at $sums_file.
+resolve_latest() {
+	local base="https://github.com/$UPDATE_REPO/releases/latest/download"
+	local manifest key value
+	manifest=$(fetch "$base/release.txt") \
+		|| { log "cannot fetch $base/release.txt"; return 1; }
+	while IFS='=' read -r key value; do
+		case "$key" in
+			tag)     latest_tag="$value" ;;
+			version) latest_version="$value" ;;
+		esac
+	done <<< "$manifest"
+	[[ $latest_tag =~ ^v[0-9A-Za-z.+-]+$ ]] \
+		|| { log "release.txt has no valid tag"; return 1; }
+	[[ $latest_version =~ ^[0-9][0-9A-Za-z.~+-]*$ ]] \
+		|| { log "release.txt has no valid version"; return 1; }
+
+	sums_file=$(mktemp) || return 1
+	fetch -o "$sums_file" "$(release_url "$latest_tag" SHA256SUMS)" \
+		|| { log "cannot fetch SHA256SUMS for $latest_tag"; return 1; }
+}
+
+# URL of an asset in the release with tag $1 ('+' must be encoded).
+release_url() {
+	local tag="${1//+/%2B}"
+	printf 'https://github.com/%s/releases/download/%s/%s' \
+		"$UPDATE_REPO" "$tag" "$2"
+}
+
+# --- privilege + notification helpers ----------------------------------------
+
+require_root() {
+	(( EUID == 0 )) && return 0
+	local self
+	self=$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null)
+	if [[ -f $self && $self != */bash ]]; then
+		if [[ -t 0 ]] && command -v sudo >/dev/null 2>&1; then
+			exec sudo "$self" "$@"
+		elif command -v pkexec >/dev/null 2>&1; then
+			exec pkexec "$self" "$@"
+		fi
+	fi
+	die 'root is required (run with sudo)'
+}
+
+# Escapes $1 as a GVariant string literal for gdbus.
+gvariant_str() {
+	local s="${1//\\/\\\\}"
+	s="${s//\"/\\\"}"
+	printf '"%s"' "$s"
+}
+
+# Sends a desktop notification to every logged-in user with a session bus.
+notify_users() {
+	local title="$1" body="$2" bus uid user
+	for bus in /run/user/*/bus; do
+		[[ -S $bus ]] || continue
+		uid=$(basename "$(dirname "$bus")")
+		(( uid >= 1000 )) || continue
+		user=$(id -nu "$uid" 2>/dev/null) || continue
+		if command -v notify-send >/dev/null 2>&1; then
+			runuser -u "$user" -- env \
+				DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+				notify-send -a 'Wispr Flow' -i "$PKG_NAME" \
+				"$title" "$body" >/dev/null 2>&1 && continue
+		fi
+		if command -v gdbus >/dev/null 2>&1; then
+			runuser -u "$user" -- env \
+				DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+				gdbus call --session \
+				--dest org.freedesktop.Notifications \
+				--object-path /org/freedesktop/Notifications \
+				--method org.freedesktop.Notifications.Notify \
+				"$(gvariant_str 'Wispr Flow')" 0 \
+				"$(gvariant_str "$PKG_NAME")" \
+				"$(gvariant_str "$title")" "$(gvariant_str "$body")" \
+				'[]' '{}' 15000 >/dev/null 2>&1
+		fi
+	done
+}
+
+app_running() {
+	pgrep -f "^$APP_DIR/$PKG_NAME( |$)" >/dev/null 2>&1
+}
+
+# --- install -------------------------------------------------------------------
+
+# Downloads the asset for $fmt from $latest_tag, verifies it against
+# SHA256SUMS and prints its path.
+download_package() {
+	local fmt="$1" glob asset expected name path actual
+	glob=$(asset_glob "$fmt") \
+		|| { log "no $fmt package for $(uname -m)"; return 1; }
+	asset=''
+	while read -r expected name; do
+		name="${name#\*}"
+		# shellcheck disable=SC2053  # glob match against the asset pattern
+		if [[ $name == $glob ]]; then
+			asset="$name"
+			break
+		fi
+	done < "$sums_file"
+	[[ -n $asset ]] \
+		|| { log "release $latest_tag has no asset matching $glob"; return 1; }
+	[[ $asset =~ ^[A-Za-z0-9_.+~-]+$ ]] \
+		|| { log "unexpected asset name '$asset'"; return 1; }
+
+	mkdir -p "$CACHE_DIR" && chmod 0755 "$CACHE_DIR" || return 1
+	find "$CACHE_DIR" -maxdepth 1 -type f -name "${PKG_NAME}*" \
+		! -name "$asset" -delete 2>/dev/null
+	path="$CACHE_DIR/$asset"
+	log "downloading $asset"
+	fetch -o "$path.part" "$(release_url "$latest_tag" "$asset")" \
+		|| { rm -f "$path.part"; log "download failed"; return 1; }
+	actual=$(sha256sum "$path.part" | awk '{print $1}')
+	if [[ -z $actual || ${actual,,} != "${expected,,}" ]]; then
+		rm -f "$path.part"
+		log "checksum mismatch for $asset; refusing to install"
+		return 1
+	fi
+	mv -f "$path.part" "$path" && chmod 0644 "$path" || return 1
+	printf '%s' "$path"
+}
+
+install_package() {
+	local fmt="$1" path="$2"
+	case "$fmt" in
+		deb)
+			export DEBIAN_FRONTEND=noninteractive
+			apt-get install -y -o DPkg::Lock::Timeout=300 \
+				--allow-downgrades "$path" && return 0
+			log 'apt-get install failed; refreshing package lists and retrying'
+			apt-get update -o DPkg::Lock::Timeout=300 >/dev/null 2>&1
+			apt-get install -y -o DPkg::Lock::Timeout=300 \
+				--allow-downgrades "$path"
+			;;
+		pacman)
+			local _
+			for _ in 1 2 3 4 5 6; do
+				[[ -e /var/lib/pacman/db.lck ]] || break
+				log 'pacman database is locked; waiting'
+				sleep 30
+			done
+			pacman -U --noconfirm --needed "$path"
+			;;
+		rpm)
+			if command -v dnf >/dev/null 2>&1; then
+				dnf install -y "$path"
+			else
+				zypper --non-interactive install \
+					--allow-unsigned-rpm "$path"
+			fi
+			;;
+	esac
+}
+
+# Exit: 0 installed or already current, 1 error.
+do_install() {
+	local force="$1" fmt current path
+	fmt=$(detect_format) || die 'no supported package manager found'
+	resolve_latest || return 1
+	current=$(installed_version)
+	if [[ -n $current && $force != yes ]] \
+		&& ! version_gt "$latest_version" "$current"; then
+		log "up to date ($current)"
+		return 0
+	fi
+	log "installing $latest_version ($latest_tag) as $fmt" \
+		"(installed: ${current:-none})"
+	path=$(download_package "$fmt") || return 1
+	install_package "$fmt" "$path" || { log 'install failed'; return 1; }
+	log "installed $latest_version"
+	installed_now="$latest_version"
+}
+
+# --- commands -------------------------------------------------------------------
+
+cmd_check() {
+	local current
+	resolve_latest || return 1
+	current=$(installed_version)
+	printf 'installed: %s\nlatest:    %s (%s)\n' \
+		"${current:-none}" "$latest_version" "$latest_tag"
+	if [[ -z $current ]] || version_gt "$latest_version" "$current"; then
+		echo 'An update is available. Install it with: sudo wispr-flow-update install'
+		return "$EXIT_UPDATE_AVAILABLE"
+	fi
+	echo 'Wispr Flow is up to date.'
+}
+
+cmd_install() {
+	local force=no
+	[[ ${1:-} == '--force' ]] && force=yes
+	require_root install "$@"
+	exec 9> "$LOCK_FILE" || die "cannot open $LOCK_FILE"
+	flock -n 9 || die 'another wispr-flow-update is running'
+	installed_now=''
+	do_install "$force"
+}
+
+cmd_auto() {
+	(( EUID == 0 )) || die 'auto mode runs as root from wispr-flow-update.timer'
+	exec 9> "$LOCK_FILE" || die "cannot open $LOCK_FILE"
+	flock -n 9 || { log 'another wispr-flow-update is running'; return 0; }
+
+	local current
+	current=$(installed_version)
+	[[ -n $current ]] || { log 'Wispr Flow is not installed'; return 0; }
+
+	if [[ ${AUTO_INSTALL,,} != yes ]]; then
+		resolve_latest || return 1
+		if version_gt "$latest_version" "$current"; then
+			log "update available: $latest_version (installed $current)"
+			notify_users 'Wispr Flow update available' \
+				"Version $latest_version is ready. Run: sudo wispr-flow-update install"
+		else
+			log "up to date ($current)"
+		fi
+		return 0
+	fi
+
+	installed_now=''
+	do_install no || return 1
+	[[ -n $installed_now ]] || return 0
+	if app_running; then
+		notify_users 'Wispr Flow updated' \
+			"Version $installed_now is installed. Quit and reopen Wispr Flow to use it."
+	else
+		notify_users 'Wispr Flow updated' \
+			"Version $installed_now is installed."
+	fi
+}
+
+usage() {
+	sed -n '/^# Commands:/,/^# Configuration/p' "${BASH_SOURCE[0]}" 2>/dev/null \
+		| sed -e '$d' -e 's/^# \{0,1\}//'
+	echo 'Usage: wispr-flow-update check | install [--force] | auto | version'
+}
+
+main() {
+	trap cleanup EXIT
+	load_config
+	command -v curl >/dev/null 2>&1 || die 'curl is required'
+	local cmd="${1:-check}"
+	shift || true
+	case "$cmd" in
+		check)   cmd_check ;;
+		install) cmd_install "$@" ;;
+		auto)    cmd_auto ;;
+		version) installed_version; echo ;;
+		-h|--help|help) usage ;;
+		*) usage >&2; return 1 ;;
+	esac
+}
+
+# shellcheck disable=SC2329  # invoked via the EXIT trap
+cleanup() { [[ -n $sums_file ]] && rm -f "$sums_file"; }
+
+# Run through a function so bash has read the whole file before a package
+# upgrade replaces it on disk. Tests source the file with
+# WISPR_UPDATE_SOURCED=1 to load the functions without running.
+if [[ -z ${WISPR_UPDATE_SOURCED:-} ]]; then
+	main "$@"
+	exit $?
+fi

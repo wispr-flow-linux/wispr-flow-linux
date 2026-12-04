@@ -8,6 +8,28 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.1] - 2026-12-04 (shirubasoft fork)
+
+### Added
+
+- A native Arch Linux package (`.pkg.tar.zst`) for Arch, CachyOS and other
+  Arch-based systems: `./build.sh --build pacman`, built in CI and attached
+  to each release.
+- `wispr-flow-update` and `wispr-flow-update.timer`: the packages install new
+  GitHub Releases from `shirubasoft/wispr-flow-linux` automatically, verify
+  them against the release's `SHA256SUMS`, and notify logged-in users. The
+  same script bootstraps a first install. See `FORK.md`.
+- `wispr-flow --update` and `wispr-flow --check-update`.
+
+### Changed
+
+- The `.deb` now declares Electron's shared libraries as dependencies, so it
+  installs on a minimal Ubuntu or Debian system.
+- Packages no longer depend on the builder's umask: directories ship as 0755
+  and files are never group- or world-writable.
+- The helper comes from the `shirubasoft/wispr-flow-linux-helper` fork.
+- Releases publish to GitHub only. The APT, DNF and AUR jobs are removed.
+
 ### Changed
 
 - Wispr Flow 1.6.1337. Upstream's credential store for extension

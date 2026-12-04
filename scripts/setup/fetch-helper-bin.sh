@@ -25,7 +25,9 @@
 #===============================================================================
 set -uo pipefail
 
-readonly HELPER_REPO='wispr-flow-linux/helper'
+# The shirubasoft fork publishes its own helper builds; override with
+# WISPR_HELPER_REPO=owner/repo to use another source (e.g. upstream).
+readonly HELPER_REPO="${WISPR_HELPER_REPO:-shirubasoft/wispr-flow-linux-helper}"
 
 log() { printf '%s\n' "$*" >&2; }
 die() { printf 'fetch-helper-bin: %s\n' "$*" >&2; exit 1; }
