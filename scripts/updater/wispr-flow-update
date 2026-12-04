@@ -269,17 +269,21 @@ download_package() {
 	printf '%s' "$path"
 }
 
+# Installs the package at $2 with the $1 package manager. $3=yes reinstalls
+# even when the same version is already installed.
 install_package() {
-	local fmt="$1" path="$2"
+	local fmt="$1" path="$2" force="${3:-no}"
+	local -a apt_opts=(-y -o DPkg::Lock::Timeout=300 --allow-downgrades)
+	local -a pacman_opts=(--noconfirm)
+	[[ $force == yes ]] && apt_opts+=(--reinstall)
+	[[ $force == yes ]] || pacman_opts+=(--needed)
 	case "$fmt" in
 		deb)
 			export DEBIAN_FRONTEND=noninteractive
-			apt-get install -y -o DPkg::Lock::Timeout=300 \
-				--allow-downgrades "$path" && return 0
+			apt-get install "${apt_opts[@]}" "$path" && return 0
 			log 'apt-get install failed; refreshing package lists and retrying'
 			apt-get update -o DPkg::Lock::Timeout=300 >/dev/null 2>&1
-			apt-get install -y -o DPkg::Lock::Timeout=300 \
-				--allow-downgrades "$path"
+			apt-get install "${apt_opts[@]}" "$path"
 			;;
 		pacman)
 			local _
@@ -288,11 +292,15 @@ install_package() {
 				log 'pacman database is locked; waiting'
 				sleep 30
 			done
-			pacman -U --noconfirm --needed "$path"
+			pacman -U "${pacman_opts[@]}" "$path"
 			;;
 		rpm)
 			if command -v dnf >/dev/null 2>&1; then
-				dnf install -y "$path"
+				if [[ $force == yes ]]; then
+					dnf reinstall -y "$path" || dnf install -y "$path"
+				else
+					dnf install -y "$path"
+				fi
 			else
 				zypper --non-interactive install \
 					--allow-unsigned-rpm "$path"
@@ -315,7 +323,15 @@ do_install() {
 	log "installing $latest_version ($latest_tag) as $fmt" \
 		"(installed: ${current:-none})"
 	path=$(download_package "$fmt") || return 1
-	install_package "$fmt" "$path" || { log 'install failed'; return 1; }
+	install_package "$fmt" "$path" "$force" \
+		|| { log 'install failed'; return 1; }
+	# Trust the result only when the package manager really switched.
+	current=$(installed_version)
+	if [[ $current != "$latest_version" ]]; then
+		log "install did not take: ${current:-nothing} is installed," \
+			"expected $latest_version"
+		return 1
+	fi
 	log "installed $latest_version"
 	installed_now="$latest_version"
 }
