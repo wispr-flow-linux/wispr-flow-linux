@@ -281,6 +281,16 @@ and `parec`). PipeWire's PulseAudio-compatible server works. The indicator
 reads an optional accent from the Omarchy theme file and otherwise uses its
 own palette.
 
+Add this rule to your Hyprland Lua config and reload Hyprland. It keeps the
+layer anchored to the focused window while the renderer animates the glow.
+
+```lua
+hl.layer_rule({
+    match = { namespace = "^superwhisper-edge-glow$" },
+    no_anim = true,
+})
+```
+
 The bridge reads dictation phases from the launcher log and sends local
 microphone levels to the renderer. `WISPR_EDGE_GLOW=0` restores the normal
 launcher behavior. The renderer input protocol and log messages may change
