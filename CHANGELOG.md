@@ -8,6 +8,23 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.3] - 2026-12-04 (shirubasoft fork)
+
+### Fixed
+
+- GNOME Wayland: the transparent part of the status pill's window no longer
+  catches clicks meant for the window beneath it. The status page publishes
+  the pill's painted box in its title (`Status|x,y,w,h`, upstream PR #78), and
+  the helper's extension clips the window to that box. The extension also
+  forces a re-pick when the pointer crosses the box, so a stale pointer pick
+  can't keep the old shape.
+- GNOME Wayland: minimizing or closing a window, or switching workspaces, no
+  longer hands keyboard focus to the status pill. The focus goes to the most
+  recently used window on the workspace instead. Clicks on the pill keep
+  their focus.
+- The helper is now v0.1.5 from `shirubasoft/wispr-flow-linux-helper`, which
+  carries both extension fixes.
+
 ## [v1.0.5.2] - 2026-12-04 (shirubasoft fork)
 
 ### Fixed
