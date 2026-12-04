@@ -8,6 +8,14 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.2] - 2026-12-04 (shirubasoft fork)
+
+### Fixed
+
+- `wispr-flow-update` confirms the installed version after the package
+  manager runs, and reports a failure instead of "installed" when apt or
+  pacman skipped the package. `install --force` now really reinstalls.
+
 ## [v1.0.5.1] - 2026-12-04 (shirubasoft fork)
 
 ### Added
