@@ -27,6 +27,9 @@ jobs:
           - format: appimage
             artifact: package-amd64-appimage
             container: ""
+          - format: pacman
+            artifact: package-amd64-pacman
+            container: "archlinux:latest"
 
     name: Validate ${{ matrix.format }} package
     runs-on: ubuntu-latest
@@ -57,22 +60,31 @@ jobs:
             libXext libXfixes libXrandr libxcb libxkbcommon pango cairo \
             libXScrnSaver libXtst libxshmfence wl-clipboard
 
+      - name: Install test dependencies (Arch)
+        if: matrix.format == 'pacman'
+        # The package's own depends pull in Electron's libraries on install;
+        # these are only the test harness tools.
+        run: |
+          pacman -Syu --noconfirm --needed libarchive findutils file nodejs \
+            npm xorg-server-xvfb xorg-xauth dbus util-linux procps-ng shadow \
+            which
+
       - name: Install test dependencies (Ubuntu)
-        if: matrix.format != 'rpm'
+        if: matrix.format != 'rpm' && matrix.format != 'pacman'
         run: |
           sudo apt-get update
           sudo apt-get install -y file libfuse2 nodejs npm \
             xvfb dbus-x11 procps wl-clipboard squashfs-tools
 
       - name: Verify smoke-test tools are present (Ubuntu)
-        if: matrix.format != 'rpm'
+        if: matrix.format != 'rpm' && matrix.format != 'pacman'
         run: |
           for t in xvfb-run dbus-run-session setsid unsquashfs; do
             command -v "$t" >/dev/null || { echo "::error::missing $t"; exit 1; }
           done
 
-      - name: Verify smoke-test tools are present (Fedora)
-        if: matrix.format == 'rpm'
+      - name: Verify smoke-test tools are present (Fedora/Arch)
+        if: matrix.format == 'rpm' || matrix.format == 'pacman'
         run: |
           for t in xvfb-run dbus-run-session setsid runuser; do
             command -v "$t" >/dev/null || { echo "::error::missing $t"; exit 1; }

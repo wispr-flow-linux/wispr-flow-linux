@@ -1,5 +1,16 @@
 # Wispr Flow for Linux (unofficial)
 
+> **shirubasoft fork.** Releases here ship `.deb` (Ubuntu/Debian), a native
+> `.pkg.tar.zst` (Arch/CachyOS), `.rpm` and AppImage packages, and the
+> packages update themselves from this repo's GitHub Releases. Install with:
+>
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/shirubasoft/wispr-flow-linux/main/scripts/updater/wispr-flow-update | sudo bash -s -- install
+> ```
+>
+> See [`FORK.md`](FORK.md) for updates, versions, releasing and upstream sync.
+> The rest of this README is upstream's.
+
 [![CI](https://github.com/wispr-flow-linux/wispr-flow-linux/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wispr-flow-linux/wispr-flow-linux/actions/workflows/ci.yml?query=branch%3Amain)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-blue.svg)](UNLICENSE)
 

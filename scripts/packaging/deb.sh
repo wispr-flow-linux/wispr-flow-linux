@@ -16,7 +16,9 @@
 # postinst: sets chrome-sandbox setuid-root (4755), installs the uinput udev
 # rule + reloads udev, refreshes the desktop DB, and prints the GNOME relogin note.
 #
-# Runtime deps: Depends: wl-clipboard ; Recommends: xclip, xsel.
+# Runtime deps: Depends: wl-clipboard + Electron's shared libraries (t64 names
+# first, pre-t64 names as alternatives) ; Recommends: xclip, xsel, curl,
+# libnotify-bin (curl + notify-send are used by wispr-flow-update).
 #
 # Shared maker signature:
 #   deb.sh <dist_dir> <version> <arch>
@@ -53,7 +55,8 @@ WM_CLASS="${WM_CLASS:-Wispr Flow}"
 MAINTAINER="${MAINTAINER:-Wispr Flow Linux (unofficial)}"
 DESCRIPTION="${DESCRIPTION:-Wispr Flow voice dictation for Linux (unofficial build)}"
 
-WORK="$PROJECT_ROOT/build-linux/deb"
+# pacman.sh points DEB_WORK elsewhere so it never clobbers a built .deb.
+WORK="${DEB_WORK:-$PROJECT_ROOT/build-linux/deb}"
 PKGROOT="$WORK/pkgroot"           # FHS staging tree (becomes the .deb)
 
 say(){ printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
@@ -92,6 +95,18 @@ cp "$SCRIPTS_DIR/launcher-common.sh" "$APPDIR/launcher-common.sh"
 cp "$SCRIPTS_DIR/doctor.sh" "$APPDIR/doctor.sh"
 chmod 0644 "$APPDIR/launcher-common.sh" "$APPDIR/doctor.sh"
 
+say "Updater (wispr-flow-update + systemd timer)"
+# The installed package version, read by wispr-flow-update to decide whether
+# the latest GitHub Release is newer (same form on every package format).
+printf '%s\n' "$APP_VERSION" > "$APPDIR/VERSION"
+chmod 0644 "$APPDIR/VERSION"
+install -Dm0755 "$SCRIPTS_DIR/updater/wispr-flow-update" \
+  "$PKGROOT/usr/bin/wispr-flow-update"
+install -Dm0644 "$SCRIPTS_DIR/updater/wispr-flow-update.service" \
+  "$PKGROOT/usr/lib/systemd/system/wispr-flow-update.service"
+install -Dm0644 "$SCRIPTS_DIR/updater/wispr-flow-update.timer" \
+  "$PKGROOT/usr/lib/systemd/system/wispr-flow-update.timer"
+
 say "Launcher /usr/bin/$NAME"
 mkdir -p "$PKGROOT/usr/bin"
 cat > "$PKGROOT/usr/bin/$NAME" <<EOF
@@ -114,6 +129,14 @@ source "\$app_dir/launcher-common.sh"
 if [[ "\${1:-}" == '--doctor' ]]; then
 	run_doctor "\$helper_bin" "\$electron_bin"
 	exit \$?
+fi
+
+# Check for / install updates from GitHub Releases.
+if [[ "\${1:-}" == '--check-update' ]]; then
+	exec /usr/bin/wispr-flow-update check
+fi
+if [[ "\${1:-}" == '--update' ]]; then
+	exec /usr/bin/wispr-flow-update install
 fi
 
 # Install the input-access udev rule (already installed by the deb postinst;
@@ -206,8 +229,11 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: $MAINTAINER
 Installed-Size: $installed_size
-Depends: wl-clipboard
-Recommends: xclip, xsel
+Depends: wl-clipboard, libnss3, libnspr4, libgtk-3-0t64 | libgtk-3-0,
+ libasound2t64 | libasound2, libgbm1, libdrm2, libxkbcommon0, libxss1,
+ libxtst6, libatk-bridge2.0-0t64 | libatk-bridge2.0-0,
+ libcups2t64 | libcups2, libsecret-1-0, xdg-utils
+Recommends: xclip, xsel, curl, libnotify-bin
 Description: $DESCRIPTION
  Unofficial repackaging of the Wispr Flow voice-dictation app for Linux, with
  a clean-room Rust helper providing text injection, active-app detection, and
@@ -247,6 +273,13 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -q /usr/share/icons/hicolor >/dev/null 2>&1 || true
 fi
 
+# Automatic updates from GitHub Releases (wispr-flow-update.timer).
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl enable --now wispr-flow-update.timer >/dev/null 2>&1 \
+    || echo "Warning: could not enable wispr-flow-update.timer" >&2
+fi
+
 cat <<'MSG'
 Wispr Flow installed.
  - Keystroke injection (/dev/uinput) and push-to-talk (/dev/input read) both
@@ -256,11 +289,25 @@ Wispr Flow installed.
  - GNOME users: the helper installs a Shell extension for window detection on
    first run; log out and back in once to enable it.
  - Run "wispr-flow --doctor" to diagnose display, input access, and clipboard.
+ - Updates install automatically (wispr-flow-update.timer). Check now with
+   "wispr-flow-update check"; turn off with
+   "sudo systemctl disable --now wispr-flow-update.timer".
 MSG
 
 exit 0
 EOF
 chmod 0755 "$PKGROOT/DEBIAN/postinst"
+
+say "DEBIAN/prerm"
+cat > "$PKGROOT/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
+  systemctl disable --now wispr-flow-update.timer >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+chmod 0755 "$PKGROOT/DEBIAN/prerm"
 
 say "DEBIAN/postrm"
 cat > "$PKGROOT/DEBIAN/postrm" <<EOF
@@ -278,6 +325,19 @@ EOF
 chmod 0755 "$PKGROOT/DEBIAN/postrm"
 
 chmod 0755 "$PKGROOT/DEBIAN"
+
+# Normalize modes so the package does not depend on the builder's umask: a
+# 002 umask would ship group-writable /usr, /usr/lib, ... (pacman warns that
+# they differ from the filesystem). Setuid bits are left untouched.
+find "$PKGROOT/usr" -type d -exec chmod 0755 {} +
+chmod -R go-w "$PKGROOT/usr"
+
+# pacman.sh reuses this FHS tree; it sets DEB_STAGE_ONLY=1 to skip the .deb.
+if [[ "${DEB_STAGE_ONLY:-0}" == 1 ]]; then
+  say "Staged FHS tree only (DEB_STAGE_ONLY=1)"
+  echo "  Tree: $PKGROOT"
+  exit 0
+fi
 
 if ! command -v dpkg-deb >/dev/null 2>&1; then
   warn=$'\033[1;33mWARNING:\033[0m'

@@ -12,8 +12,8 @@
 #   arch_deb        Debian naming:              amd64  | arm64
 #   arch_rpm        RPM naming:                 x86_64 | aarch64
 #   electron_arch   Electron release naming:    x64    | arm64
-#   distro_family   debian | rpm | nix | unknown
-#   build_format    deb | rpm | appimage | nix  (default from distro_family)
+#   distro_family   debian | rpm | arch | nix | unknown
+#   build_format    deb | rpm | pacman | appimage | nix  (default from distro_family)
 #   clean_action    yes | no
 #   local_exe_path  path to a local installer .exe (from --exe), or empty
 #   release_tag     optional release tag string
@@ -79,6 +79,10 @@ detect_distro() {
 	elif [[ -f /etc/redhat-release ]]; then
 		distro_family='rpm'
 		echo "Detected Red Hat-based: $(cat /etc/redhat-release)"
+	elif [[ -f /etc/arch-release ]] || { [[ -f /etc/os-release ]] \
+		&& grep -Eqi '^(ID|ID_LIKE)=.*arch' /etc/os-release; }; then
+		distro_family='arch'
+		echo 'Detected Arch-based distribution'
 	elif [[ -f /etc/debian_version ]]; then
 		distro_family='debian'
 		echo "Detected Debian-based (version $(cat /etc/debian_version))"
@@ -122,6 +126,7 @@ parse_arguments() {
 	case "$distro_family" in
 		debian) build_format='deb' ;;
 		rpm)    build_format='rpm' ;;
+		arch)   build_format='pacman' ;;
 		nix)    build_format='nix' ;;
 		*)      build_format='appimage' ;;
 	esac
@@ -159,8 +164,8 @@ parse_arguments() {
 
 	# --- validation ---
 	case "$build_format" in
-		deb|rpm|appimage|nix) ;;
-		*) die "Invalid build format '$build_format' (must be deb|rpm|appimage|nix)" ;;
+		deb|rpm|pacman|appimage|nix) ;;
+		*) die "Invalid build format '$build_format' (must be deb|rpm|pacman|appimage|nix)" ;;
 	esac
 
 	case "$clean_action" in
@@ -187,7 +192,7 @@ Usage: ./build.sh [options]
 Builds an unofficial Wispr Flow Linux package from the Windows installer.
 
 Options:
-  -b, --build <fmt>      Package format: deb | rpm | appimage | nix
+  -b, --build <fmt>      Package format: deb | rpm | pacman | appimage | nix
                          (default: auto-detected from distro -> '$build_format')
       --arch <arch>      Target architecture: amd64 | arm64
                          (default: detected host arch -> '$arch')

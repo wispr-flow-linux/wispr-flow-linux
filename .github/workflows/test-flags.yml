@@ -66,6 +66,16 @@ jobs:
           echo "$OUTPUT" | grep -q "Arch (rpm):     x86_64" || (echo "::error::Expected 'Arch (rpm): x86_64'" && exit 1)
           echo "OK Test Case 4"
 
+      # Test Case 4b: --build pacman (shirubasoft fork: Arch/CachyOS package)
+      - name: Test Case 4b - --build pacman
+        run: |
+          echo "--- ./build.sh --build pacman --test-flags ---"
+          OUTPUT=$(./build.sh --build pacman --test-flags)
+          echo "$OUTPUT"
+          echo "$OUTPUT" | grep -q "Build format:   pacman" || (echo "::error::Expected 'Build format: pacman'" && exit 1)
+          echo "$OUTPUT" | grep -q "Arch (rpm):     x86_64" || (echo "::error::Expected 'Arch (rpm): x86_64'" && exit 1)
+          echo "OK Test Case 4b"
+
       # Test Case 5: --clean yes is honoured
       - name: Test Case 5 - --clean yes
         run: |

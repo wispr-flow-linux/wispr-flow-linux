@@ -57,7 +57,7 @@ readonly ELECTRON_MAJOR='42'
 export APP_VERSION ELECTRON_VERSION ELECTRON_MAJOR
 # Exported so packaging makers (Phase 2 deb/appimage) can read them from the
 # environment; rpm.sh currently embeds its own metadata.
-readonly MAINTAINER='Wispr Flow Linux (unofficial)'
+readonly MAINTAINER='Wispr Flow Linux (unofficial, shirubasoft fork)'
 readonly DESCRIPTION='Wispr Flow voice dictation for Linux (unofficial build)'
 export MAINTAINER DESCRIPTION
 
@@ -195,6 +195,14 @@ run_packaging() {
 				|| die 'scripts/packaging/deb.sh failed'
 			final_output_path=$(find "$work_dir/deb" -maxdepth 1 -name "${PACKAGE_NAME}_${pkg_version}_*.deb" 2>/dev/null | head -1)
 			;;
+		pacman)
+			chmod +x "$script_dir/scripts/packaging/pacman.sh" "$script_dir/scripts/packaging/deb.sh" \
+				|| die 'cannot chmod pacman.sh'
+			# pacman uses the rpm-style arch (x86_64 / aarch64).
+			"$script_dir/scripts/packaging/pacman.sh" "$dist_dir" "$pkg_version" "$arch_rpm" \
+				|| die 'scripts/packaging/pacman.sh failed'
+			final_output_path=$(find "$work_dir/pacman" -maxdepth 1 -name "${PACKAGE_NAME}-*.pkg.tar.zst" 2>/dev/null | head -1)
+			;;
 		appimage)
 			chmod +x "$script_dir/scripts/packaging/appimage.sh" || die 'cannot chmod appimage.sh'
 			# appimage uses the rpm-style arch (x86_64 / aarch64).
@@ -253,7 +261,11 @@ clean_intermediates() {
 		"$work_dir/rpm/rpmbuild/BUILDROOT" \
 		"$work_dir/rpm/rpmbuild/SOURCES" \
 		"$work_dir/rpm/rpmbuild/SPECS" \
-		"$work_dir/rpm/rpmbuild/SRPMS"
+		"$work_dir/rpm/rpmbuild/SRPMS" \
+		"$work_dir/pacman-stage" \
+		"$work_dir/pacman/root" \
+		"$work_dir/pacman/pkg" \
+		"$work_dir/pacman/src"
 	do
 		[[ -e $target ]] || continue
 		rm -rf "$target" && removed=$((removed + 1))

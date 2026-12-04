@@ -46,6 +46,14 @@ check_dependencies() {
 	case "$build_format" in
 		deb) all_deps="$all_deps dpkg-deb" ;;
 		rpm) all_deps="$all_deps rpmbuild" ;;
+		# makepkg runs on an Arch host, or in docker elsewhere (pacman.sh).
+		pacman)
+			if [[ $distro_family == 'arch' ]]; then
+				all_deps="$all_deps makepkg"
+			else
+				all_deps="$all_deps docker"
+			fi
+			;;
 	esac
 
 	# command -> package, per distro family.
@@ -54,6 +62,12 @@ check_dependencies() {
 		[convert]='imagemagick' [rsync]='rsync' [node]='nodejs' [npx]='npm'
 		[cargo]='cargo' [dpkg-deb]='dpkg-dev' [rpmbuild]='rpm'
 		[python3]='python3' [wget]='wget' [curl]='curl'
+	)
+	declare -A arch_pkgs=(
+		[7z]='p7zip' [wrestool]='icoutils' [icotool]='icoutils'
+		[convert]='imagemagick' [rsync]='rsync' [node]='nodejs' [npx]='npm'
+		[cargo]='rust' [makepkg]='pacman' [python3]='python'
+		[wget]='wget' [curl]='curl'
 	)
 	declare -A rpm_pkgs=(
 		[7z]='p7zip p7zip-plugins' [wrestool]='icoutils' [icotool]='icoutils'
@@ -70,6 +84,7 @@ check_dependencies() {
 		case "$distro_family" in
 			debian) printf '%s' "${debian_pkgs[$cmd]:-}" ;;
 			rpm)    printf '%s' "${rpm_pkgs[$cmd]:-}" ;;
+			arch)   printf '%s' "${arch_pkgs[$cmd]:-}" ;;
 			*)      printf '' ;;
 		esac
 	}
@@ -133,6 +148,11 @@ check_dependencies() {
 		rpm)
 			# shellcheck disable=SC2086  # word-splitting deps_to_install is intended
 			$sudo_cmd dnf install -y $deps_to_install || die "'dnf install' failed"
+			;;
+		arch)
+			# shellcheck disable=SC2086  # word-splitting deps_to_install is intended
+			$sudo_cmd pacman -S --needed --noconfirm $deps_to_install \
+				|| die "'pacman -S' failed"
 			;;
 		*)
 			die "Cannot auto-install on '$distro_family'. Install manually:$deps_to_install"
