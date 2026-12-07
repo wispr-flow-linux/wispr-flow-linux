@@ -46,6 +46,7 @@ declare -gA MARKER_SAMPLES=(
 	[statuscompact]='return(/*WISPR_LINUX_STATUS_COMPACT*/"linux"===process.platform&&!/GNOME/.test(process.env.XDG_CURRENT_DESKTOP||""))?{x:0}:{x:1}'
 	[pickeranchor]='(0,g.Bn)(A.RA.contextMenuWindow,d.qM.ShowAutoPolishPicker,/*WISPR_LINUX_PICKER_ANCHOR*/((p,b)=>b&&p?{...p}:p)(e,b))'
 	[meetingloopback]='r.session.defaultSession.setDisplayMediaRequestHandler((e,t)=>{if(/*WISPR_LINUX_MEETING_LOOPBACK*/"win32"===process.platform||"linux"===process.platform)return void t({audio:"loopback"});})'
+	[waylandignoremouse]='/*WISPR_LINUX_WAYLAND_IGNORE_MOUSE*/try{var __wisprIgnE=require("electron");}catch(__wisprIgnErr){}'
 	[meetingsystemraw]='navigator.mediaDevices.getDisplayMedia({audio:/*WISPR_LINUX_MEETING_SYSTEM_RAW*/"linux"===window.electron.platform.os?{echoCancellation:!1,noiseSuppression:!1,autoGainControl:!1}:!0,video:!1})'
 	[statusshape]='/*WISPR_LINUX_STATUS_SHAPE*/(function(){document.title="Status|0,0,1,1"})();'
 )
@@ -216,6 +217,14 @@ write_fixture() {
 @test "verify: exits 1 when the meeting-loopback marker is missing" {
 	local fixture
 	fixture="$(write_fixture meetingloopback)"
+	run "$VERIFY_SH" "$fixture"
+	[[ "$status" -eq 1 ]]
+	[[ "$output" == *'MISSING'* ]]
+}
+
+@test "verify: exits 1 when the wayland-ignore-mouse marker is missing" {
+	local fixture
+	fixture="$(write_fixture waylandignoremouse)"
 	run "$VERIFY_SH" "$fixture"
 	[[ "$status" -eq 1 ]]
 	[[ "$output" == *'MISSING'* ]]

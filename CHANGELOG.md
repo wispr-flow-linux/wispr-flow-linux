@@ -8,6 +8,18 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.8] - 2026-12-07 (shirubasoft fork)
+
+### Fixed
+
+- The status pill reacts to the mouse again on Wayland: hover opens its
+  toolbar and its buttons click. Wispr 1.6.1710's Electron 43 made
+  `setIgnoreMouseEvents` work on Wayland, and Wispr's click-through poll,
+  which can't see the cursor there, turned the pill click-through for
+  good. `linux-wayland-ignore-mouse.sh` makes the call a no-op on native
+  Wayland, as it was before 1.6.1710; on GNOME the extension still clips
+  the window to the pill. X11 and XWayland are unchanged.
+
 ## [v1.0.5.7] - 2026-12-07 (shirubasoft fork)
 
 ### Added

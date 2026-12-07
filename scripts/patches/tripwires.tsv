@@ -56,6 +56,11 @@ linux-status-shape	renderer/status	F	1	the status page's own title, which Status
 # branch at the top of the display-media handler; once each in 1.6.1710.
 linux-meeting-loopback	main	F	1	the MeetingDisplayMedia Linux handler-skip log line	[MeetingDisplayMedia] Skipping handler install on Linux (no system loopback path)
 linux-meeting-loopback	main	P	1	the display-media handler's win32 loopback branch	setDisplayMediaRequestHandler\(\(([\w$]+),([\w$]+)\)=>\{if\("win32"===process\.platform\)return void \2\(\{audio:"loopback"\}\);
+# linux-wayland-ignore-mouse: the status pill's cursor/alpha click-through
+# poll, the reason the patch exists (three mentions in 1.6.1710); gone or
+# renamed means a re-audit of how Wispr makes its overlays click-through
+# (the patch itself has no anchor).
+linux-wayland-ignore-mouse	main	F	1+	the status pill's click-through poll log	ignoreMouseEventsWhenNotInAlphaRegion
 # linux-meeting-system-raw: the hub's system-audio getDisplayMedia calls,
 # the meeting capture and the system-source probe, in 1.6.1710.
 linux-meeting-system-raw	renderer/hub	F	2	the hub's system-audio getDisplayMedia calls	getDisplayMedia({audio:!0,video:!1})

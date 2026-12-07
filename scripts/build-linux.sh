@@ -332,6 +332,12 @@ step3_patch_bundle() {
     auto "Running linux-early-singleton.sh on $target_bundle"
     bash "$SCRIPT_DIR/patches/linux-early-singleton.sh" "$target_bundle" \
       || die "Early-singleton patch failed -- see linux-early-singleton.sh output above."
+    # Keep setIgnoreMouseEvents a no-op on native Wayland. Electron 43 made it
+    # work there, and Wispr's cursor poll (blind on Wayland) then turns the
+    # pill and the other overlays click-through for good: no hover, no clicks.
+    auto "Running linux-wayland-ignore-mouse.sh on $target_bundle"
+    bash "$SCRIPT_DIR/patches/linux-wayland-ignore-mouse.sh" "$target_bundle" \
+      || die "linux-wayland-ignore-mouse.sh failed -- see its output above."
     # Disable the status-pill drag gesture on Linux: it can never complete
     # under native Wayland and strands an input-blocking dimming overlay.
     auto "Running linux-disable-pill-drag.sh on $target_bundle"

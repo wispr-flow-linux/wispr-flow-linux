@@ -21,6 +21,8 @@
 #                                           status window's bounds)
 #   * linux-meeting-loopback.sh         -> meeting display-media handler on Linux,
 #                                           answering with system loopback audio
+#   * linux-wayland-ignore-mouse.sh     -> setIgnoreMouseEvents a no-op on native
+#                                           Wayland (overlays keep the pointer)
 #   * linux-meeting-system-raw.sh       -> the hub's system-audio capture asks for
 #                                           no echo cancellation/NS/AGC on Linux
 #   * helper-resolver.sh                 -> prepends a Linux case to the helper-path
@@ -1525,6 +1527,87 @@ JS
 	[[ "$status" -ne 0 ]]
 	[[ "$output" == *'expected 1 win32 loopback branch anchor, found 0'* ]]
 	cmp -s "$FIX" "$FIX.before"
+}
+
+# =============================================================================
+# linux-wayland-ignore-mouse.sh
+# =============================================================================
+
+# Run a patched bundle under node with a stand-in "electron" module and print
+# whether BrowserWindow.prototype.setIgnoreMouseEvents was replaced. Args:
+# the bundle, the ozone-platform switch value ("" for none); WAYLAND_DISPLAY
+# comes from the caller's environment.
+ignore_mouse_probe() {
+	local bundle="$1" ozone="$2"
+	mkdir -p "$TEST_TMP/node_modules/electron"
+	cat > "$TEST_TMP/node_modules/electron/index.js" <<JS
+function BrowserWindow() {}
+BrowserWindow.prototype.setIgnoreMouseEvents = function native() {};
+module.exports = {BrowserWindow, app: {commandLine: {getSwitchValue: k => k === "ozone-platform" ? "$ozone" : ""}}};
+JS
+	cp "$bundle" "$TEST_TMP/probe.js"
+	printf '\nconsole.log(require("electron").BrowserWindow.prototype.setIgnoreMouseEvents.name==="native"?"native":"noop")\n' >> "$TEST_TMP/probe.js"
+	(cd "$TEST_TMP" && node probe.js)
+}
+
+@test "wayland-ignore-mouse: guard lands after the license banner, before the IIFE" {
+	cat > "$FIX" <<'JS'
+/*! For license information please see index.js.LICENSE.txt */
+!function(){console.log("app init")}()
+JS
+	run bash "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	[[ "$(head -1 "$FIX")" == '/*! For license information please see index.js.LICENSE.txt */' ]]
+	[[ "$(grep -nF 'WISPR_LINUX_WAYLAND_IGNORE_MOUSE' "$FIX" | cut -d: -f1)" -eq 2 ]]
+	grep -qF '"linux"===process.platform&&!!process.env.WAYLAND_DISPLAY&&"x11"!==__wisprIgnE.app.commandLine.getSwitchValue("ozone-platform")' "$FIX"
+	grep -qF 'BrowserWindow.prototype.setIgnoreMouseEvents=function(){}' "$FIX"
+	node_check "$FIX"
+}
+
+@test "wayland-ignore-mouse: stays behind the early single-instance guard" {
+	cat > "$FIX" <<'JS'
+/*! For license information please see index.js.LICENSE.txt */
+!function(){console.log("app init")}()
+JS
+	bash "$PATCH_DIR/linux-early-singleton.sh" "$FIX"
+	run bash "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	[[ "$(grep -nF 'WISPR_LINUX_EARLY_SINGLETON_V1' "$FIX" | cut -d: -f1)" -eq 2 ]]
+	[[ "$(grep -nF 'WISPR_LINUX_WAYLAND_IGNORE_MOUSE' "$FIX" | cut -d: -f1)" -eq 3 ]]
+	node_check "$FIX"
+}
+
+@test "wayland-ignore-mouse: guard at byte 0 when there is no banner" {
+	printf '!function(){console.log("app init")}()' > "$FIX"
+	run bash "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	[[ "$(grep -nF 'WISPR_LINUX_WAYLAND_IGNORE_MOUSE' "$FIX" | cut -d: -f1)" -eq 1 ]]
+	grep -qF '!function(){console.log("app init")}()' "$FIX"
+	node_check "$FIX"
+}
+
+@test "wayland-ignore-mouse: idempotent on second run" {
+	printf '!function(){console.log("app init")}()' > "$FIX"
+	bash "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+}
+
+@test "wayland-ignore-mouse: no-op on native Wayland, native under X11 or XWayland" {
+	command -v node >/dev/null || skip "node not installed"
+	[[ "$(uname -s)" == Linux ]] || skip "the gate checks process.platform"
+	printf '!function(){}()\n' > "$FIX"
+	bash "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+	[[ "$(WAYLAND_DISPLAY=wayland-0 ignore_mouse_probe "$FIX" wayland)" == noop ]]
+	[[ "$(WAYLAND_DISPLAY=wayland-0 ignore_mouse_probe "$FIX" '')" == noop ]]
+	[[ "$(WAYLAND_DISPLAY=wayland-0 ignore_mouse_probe "$FIX" x11)" == native ]]
+	[[ "$(env -u WAYLAND_DISPLAY bash -c "$(declare -f ignore_mouse_probe); TEST_TMP='$TEST_TMP' ignore_mouse_probe '$FIX' ''")" == native ]]
+}
+
+@test "wayland-ignore-mouse: a bundle without electron still runs" {
+	command -v node >/dev/null || skip "node not installed"
+	printf 'console.log("ran")\n' > "$FIX"
+	bash "$PATCH_DIR/linux-wayland-ignore-mouse.sh" "$FIX"
+	[[ "$(cd "$TEST_TMP" && WAYLAND_DISPLAY=wayland-0 node "$FIX")" == ran ]]
 }
 
 # =============================================================================

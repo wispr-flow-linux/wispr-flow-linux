@@ -21,7 +21,9 @@ pill's window minimizes.
 ## What does not work
 
 - Wispr's own approach: poll the pixel under the cursor and toggle
-  `setIgnoreMouseEvents`. It has no effect on native Wayland.
+  `setIgnoreMouseEvents`. The poll is blind on native Wayland (see
+  "Electron 43 made the pill deaf" below), and up to Electron 42 the call
+  did nothing there anyway.
 - `BrowserWindow.setShape(rects)`. Electron 42 accepts the call, but the
   compositor's pointer pick at a point outside the rects still returns the
   window. Measured in an isolated headless GNOME Shell: before and after
@@ -139,3 +141,36 @@ Two rules came out of a gnome-shell 50.1 segfault in an early version:
 Known limits: a plain drag that starts on a toolbar button can fire that
 button (Super+drag never does), and a plain drag can't lift the pill
 higher than the 614px window is tall.
+
+## Electron 43 made the pill deaf
+
+Wispr 1.6.1710 ships Electron 43, which implements
+`setIgnoreMouseEvents(true)` on native Wayland with an empty input region.
+Earlier Electrons ignored the call there. Wispr's click-through poll reads
+`screen.getCursorScreenPoint()`, and a Wayland client only learns where the
+pointer is while the pointer is over one of its own surfaces. So the poll
+sees the cursor "outside", makes the window ignore the pointer, and the
+pointer can never reach the window again to correct it. The pill stopped
+reacting to hover and clicks after the 1.6.1337 to 1.6.1710 upgrade, while
+the extension's drag, which samples the pointer itself, still worked. Wispr's
+log showed it: the `[StatusWindow] Mouse input received` line it writes on
+every press on the pill stopped appearing.
+
+Measured in the nested shell with a stand-in pill run by Wispr's own
+Electron 43.8.8: after `setIgnoreMouseEvents(true, {forward:true})` the
+window got no enter, motion or button events, lifted or not; with the call
+made a no-op it got all of them.
+
+`linux-wayland-ignore-mouse.sh` puts the old behaviour back: on native
+Wayland (the gate `linux-status-picker-anchor.sh` uses) it replaces
+`BrowserWindow.prototype.setIgnoreMouseEvents` with a no-op before any
+window exists. That covers the pill and the other overlays that use the
+same cursor poll, such as the context-menu drawer. Under X11 and XWayland
+the poll sees the real cursor and the call works as upstream intends, so
+the guard leaves it alone. On GNOME the extension's clip still does the
+click-through.
+
+To check it in the nested shell, run the helper repo's
+`tests/nested-shell/run.sh` with `NESTED_CLIENT` set to an Electron app
+(Wispr's binary with a stand-in `resources/app`), and look for `enter`
+lines from the client.

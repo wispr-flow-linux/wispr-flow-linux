@@ -6,7 +6,8 @@
 #
 # The status window is bigger than the pill it draws (512x614 vs ~48x14 at
 # rest). Wispr makes the empty part click-through by polling pixel alpha and
-# toggling setIgnoreMouseEvents, which does nothing on native Wayland, and
+# toggling setIgnoreMouseEvents, which cannot work on native Wayland (see
+# linux-wayland-ignore-mouse.sh, which keeps the call a no-op there), and
 # Electron's setShape is a no-op there as well (checked on Electron 42: the
 # compositor's pick at an empty point still hits the window afterwards). So the
 # transparent margin swallows hover and clicks meant for the window underneath,
