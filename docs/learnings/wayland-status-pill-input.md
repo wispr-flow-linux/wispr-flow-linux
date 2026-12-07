@@ -3,7 +3,7 @@
 # Wayland: the status pill's transparent window swallows clicks
 
 A native-Wayland client cannot make part of its window click-through, so the
-status pill's window (200x110) blocks hover and clicks over an area far larger
+status pill's window (512x614 on GNOME) blocks hover and clicks over an area far larger
 than the ~48x14 pill; the fix is to publish the pill's painted box in the window
 title and let the GNOME extension clip the window to it.
 
@@ -28,7 +28,9 @@ pill's window minimizes.
   `setShape`, `global.stage.get_actor_at_pos()` at an empty point of the window
   returned the window both times.
 - Resizing the window to the pill. It is `resizable:false`, so Mutter clamps it,
-  and the hover UI (globe button, tooltip) needs the room.
+  and the hover UI (toolbar, tooltips) and the toasts above the pill need the
+  room. `linux-status-compact.sh` still shrinks it to 200x110 outside GNOME,
+  where there is no clip, and those get cut off there.
 
 ## What works
 
@@ -95,3 +97,13 @@ XDG_RUNTIME_DIR=... XDG_CONFIG_HOME=... XDG_DATA_HOME=... GSETTINGS_BACKEND=keyf
 
 `setsid` children escape a process-group kill, and `pkill -f` matches its own
 command line; kill test shells by exact PID after checking `/proc/<pid>/environ`.
+
+## Keeping a big window above
+
+The extension keeps the pill above other windows. Mutter refuses focus to a
+newly shown window that "above" windows cover 60% or more of
+(`window_would_mostly_be_covered_by_always_above_window`), and it measures
+cover by frame rects, so the clip does not help. A small window opening near
+the bottom centre would map unfocused under the full-size pill. The extension
+therefore drops the pill's above state on `window-created` and restores it
+once that window emits `shown` (or after 1 s, for windows created hidden).

@@ -4,7 +4,7 @@
 # pill's painted bounding box in document.title, on Linux
 # (.webpack/renderer/status/index.js).
 #
-# The status window is bigger than the pill it draws (200x110 vs ~48x14 at
+# The status window is bigger than the pill it draws (512x614 vs ~48x14 at
 # rest). Wispr makes the empty part click-through by polling pixel alpha and
 # toggling setIgnoreMouseEvents, which does nothing on native Wayland, and
 # Electron's setShape is a no-op there as well (checked on Electron 42: the
