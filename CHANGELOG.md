@@ -8,6 +8,20 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.6] - 2026-12-07 (shirubasoft fork)
+
+### Added
+
+- Notetaker records the other people in a meeting, not just you. Wispr Flow
+  skipped its system-audio capture on Linux; `linux-meeting-loopback.sh` turns
+  it on through Chromium's PulseAudio loopback (the default output device's
+  monitor, via pipewire-pulse on PipeWire desktops). Their speech is a
+  separate "system" source next to your microphone, so the transcript keeps
+  telling you apart from them. `linux-meeting-system-raw.sh` has the hub
+  record that stream without echo cancellation, noise suppression or gain
+  control, as it already records the microphone: Chromium's gain control
+  would otherwise turn the output device's monitor down to silence.
+
 ## [v1.0.5.5] - 2026-12-07 (shirubasoft fork)
 
 ### Changed

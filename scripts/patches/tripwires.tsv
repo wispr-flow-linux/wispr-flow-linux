@@ -52,10 +52,17 @@ linux-status-compact	main	P	1	the bottom-centred status-window bounds return	ret
 # linux-status-shape: the status page titles itself once, at startup;
 # checked on the shipped 1.6.1209, 1.6.1264 and 1.6.1337 bundles.
 linux-status-shape	renderer/status	F	1	the status page's own title, which Status|x,y,w,h extends	document.title="Status"
-# upstream: the four Linux reads in 1.6.1710, each audited as needing no
-# patch: a `ps` fallback to /proc/<pid>/stat, a home-dir resolver arm, a
-# longer action timeout, and MeetingDisplayMedia skipping its loopback
-# handler. 1.6.1337 had a fifth, the credential store refusing Electron's
+# linux-meeting-loopback: the Linux handler-skip and the Windows loopback
+# branch at the top of the display-media handler; once each in 1.6.1710.
+linux-meeting-loopback	main	F	1	the MeetingDisplayMedia Linux handler-skip log line	[MeetingDisplayMedia] Skipping handler install on Linux (no system loopback path)
+linux-meeting-loopback	main	P	1	the display-media handler's win32 loopback branch	setDisplayMediaRequestHandler\(\(([\w$]+),([\w$]+)\)=>\{if\("win32"===process\.platform\)return void \2\(\{audio:"loopback"\}\);
+# linux-meeting-system-raw: the hub's system-audio getDisplayMedia calls,
+# the meeting capture and the system-source probe, in 1.6.1710.
+linux-meeting-system-raw	renderer/hub	F	2	the hub's system-audio getDisplayMedia calls	getDisplayMedia({audio:!0,video:!1})
+# upstream: the four Linux reads in 1.6.1710: a `ps` fallback to
+# /proc/<pid>/stat, a home-dir resolver arm, and a longer action timeout,
+# each audited as needing no patch, and MeetingDisplayMedia skipping its
+# loopback handler, which linux-meeting-loopback removes. 1.6.1337 had a fifth, the credential store refusing Electron's
 # basic_text safeStorage backend (no Secret Service keyring); 1.6.1710
 # dropped it and only checks isEncryptionAvailable().
 upstream	main	F	4	upstream's own Linux platform reads (a new one means a re-audit)	"linux"===process.platform

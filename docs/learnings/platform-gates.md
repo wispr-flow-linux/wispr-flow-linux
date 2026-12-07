@@ -157,6 +157,7 @@ backup, `node --check`s the result, and is idempotent (re-run = byte-identical).
 | The app data dir (database, meetings, backups, extension state) and the logs dir took the macOS arm, so Linux wrote `~/Library/Application Support/Wispr Flow` (#100) → a Linux arm under `$XDG_CONFIG_HOME/Wispr Flow`, the dir Windows also shares with Electron's `userData`; the launcher moves an existing legacy dir over | [`linux-xdg-data-dir.sh`](../../scripts/patches/linux-xdg-data-dir.sh) | `WISPR_LINUX_XDG_DATA_DIR` |
 | "Open at login" wrote nothing and `wasOpenedAtLogin` was always false, because Electron's login-item API is macOS/Windows only, so the Hub opened on every launch (#81) → replace `app.set/getLoginItemSettings` on Linux with an XDG autostart entry whose `Exec=` carries `--hidden` (no call-site anchors; the three callers are tripwires) | [`linux-autostart.sh`](../../scripts/patches/linux-autostart.sh) + [`linux-autostart.js`](../../scripts/patches/linux-autostart.js) | `WISPR_LINUX_AUTOSTART` |
 | The status pill's window is far larger than the pill and, with no click-through on native Wayland, blocks hover/clicks on the window beneath → publish the pill's painted box in `document.title` for the compositor-side extension to clip to ([details](wayland-status-pill-input.md)) | [`linux-status-shape.sh`](../../scripts/patches/linux-status-shape.sh) | `WISPR_LINUX_STATUS_SHAPE` |
+| Notetaker recorded only the microphone: MeetingDisplayMedia skipped installing its `setDisplayMediaRequestHandler` on Linux, so the hub's `getDisplayMedia({audio:!0,video:!1})` for the meeting's "system" stream rejected and the other participants were never captured → drop the skip and answer with `{audio:"loopback"}` on Linux as on Windows; Chromium opens the default sink's monitor through PulseAudio/pipewire-pulse. The hub must also ask for it raw: with the default constraints Chromium's gain control sets that monitor's volume to ~0 (0.000482 on PipeWire), silencing the capture and every other monitor recorder | [`linux-meeting-loopback.sh`](../../scripts/patches/linux-meeting-loopback.sh) + [`linux-meeting-system-raw.sh`](../../scripts/patches/linux-meeting-system-raw.sh) | `WISPR_LINUX_MEETING_LOOPBACK`, `WISPR_LINUX_MEETING_SYSTEM_RAW` |
 
 `linux-renderer-treat-as-windows.sh` is the high-leverage one: per renderer it
 widens the *one* place `isWindows` is bound into a module-local
@@ -211,10 +212,11 @@ left its siblings seeding `-1` (e.g. `"-1+77"` for `open_meeting_recorder`).
 
 **Still gated out, deliberately deferred (known limits, not patched):**
 
-- **Meeting features behind `tD`** — speaker attribution, meeting auto-detect,
-  system-audio loopback — lean on macOS app-introspection / ScreenCaptureKit. A
-  real fix is large (PipeWire loopback, wiring the helper's active-app detection
-  in); the loopback path already skips gracefully on Linux.
+- **Meeting features behind `tD`** — speaker attribution and meeting
+  auto-detect — lean on macOS app-introspection. A real fix is large (wiring
+  the helper's active-app detection in). System-audio loopback is no longer
+  in this list: `linux-meeting-loopback.sh` captures it through Chromium's
+  PulseAudio loopback.
 - **Telemetry cosmetics** — Linux reports `UNSPECIFIED` / `desktop_mac` (the
   client-info proto has no `LINUX` enum) and the tray uses `TrayIconWindows.png`.
   Harmless; patch only if upstream dashboards or branding start to care.
@@ -255,7 +257,8 @@ patch:
 - a `ps` failure falls back to `/proc/<pid>/stat`
 - the home-dir resolver's Linux arm (`/root` or `/home/<user>`)
 - a longer action-completion timeout (60s instead of 30s)
-- MeetingDisplayMedia skips its loopback capture handler
+- MeetingDisplayMedia skips its loopback capture handler (since removed by
+  `linux-meeting-loopback.sh`, so Notetaker records the other participants)
 - the extension-connections credential store throws "Secure credential
   storage is unavailable on this device." when Electron's safeStorage fell
   back to `basic_text`, i.e. no Secret Service keyring is running

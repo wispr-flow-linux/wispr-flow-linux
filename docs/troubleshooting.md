@@ -472,6 +472,35 @@ managers start it through PAM; under a bare window manager, start it from
 your session startup). KDE users with KWallet disabled should enable it in
 System Settings.
 
+## Notetaker transcripts only have my voice
+
+Notetaker records two streams: your microphone, and whatever plays on your
+default output device, which is where the other people in a call come out.
+The second one is read from that device's monitor, so it is silent when:
+
+- the meeting audio plays on a different device than the default output
+  (pick the device you hear the call on as the default, then start the
+  recording);
+- the default sink's monitor is turned down or muted. Builds before the
+  Notetaker system-audio patches could leave it at about 0.0005 (Chromium's
+  gain control turned it down), and so can other apps that record from it.
+  Check it with:
+
+```bash
+pw-dump "$(wpctl inspect @DEFAULT_AUDIO_SINK@ | awk 'NR==1{print $2}' | tr -d ,)" \
+  | grep -E '"monitor(Volumes|Mute)":'
+```
+
+`monitorVolumes` should be `1.0` and `monitorMute` false. To reset them:
+
+```bash
+pw-cli set-param "$(wpctl inspect @DEFAULT_AUDIO_SINK@ | awk 'NR==1{print $2}' | tr -d ,)" \
+  Props '{ monitorVolumes: [ 1.0, 1.0 ], monitorMute: false }'
+```
+
+To confirm the monitor carries sound, play something and record a few
+seconds from it: `pw-record -P '{ stream.capture.sink=true }' /tmp/mon.wav`.
+
 ## More
 
 Curious which setups are actually validated, and which are only wired through?
