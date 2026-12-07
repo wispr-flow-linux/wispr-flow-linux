@@ -8,6 +8,21 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.7] - 2026-12-07 (shirubasoft fork)
+
+### Added
+
+- GNOME Wayland: drag the status pill wherever you want it. Drag it with
+  the mouse, or hold Super and drag (Super+drag never clicks the pill's
+  buttons). It stays where you drop it, across restarts; drop it near
+  the default bottom-centre spot to send it back there. It sits above
+  the dock and the top bar, so it can go over the dock. The position is
+  kept in `~/.config/wispr-flow-linux/status-position.json`.
+- The helper is now v0.1.7, which carries the extension change. Its
+  repository has a nested-shell test (`tests/nested-shell/run.sh`) that
+  drags the pill in a throwaway headless GNOME Shell, so the extension
+  is never tested in a live session.
+
 ## [v1.0.5.6] - 2026-12-07 (shirubasoft fork)
 
 ### Added
