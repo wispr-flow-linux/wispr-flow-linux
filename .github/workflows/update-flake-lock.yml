@@ -13,6 +13,9 @@ concurrency:
 
 jobs:
   update-flake-lock:
+    # Upstream-only: needs upstream's secrets (GH_PAT), its pkg domain and its
+    # issue tracker; forks skip it.
+    if: github.repository == 'wispr-flow-linux/wispr-flow-linux'
     runs-on: ubuntu-latest
 
     steps:
