@@ -10,7 +10,7 @@
 // Usage:
 //   node fetch-electron-binary.js [destDir]
 // Env (mirrors @electron/get + upstream tooling):
-//   ELECTRON_VERSION   electron version to fetch (default: 42.3.0)
+//   ELECTRON_VERSION   electron version to fetch (default: 43.8.8)
 //   ELECTRON_ARCH      x64 | arm64 | armv7l | ia32 (default: host arch)
 //   ELECTRON_MIRROR    release base URL override
 //   ELECTRON_CUSTOM_DIR path segment override (replaces "v<version>")
@@ -35,7 +35,7 @@ function resolveArch() {
 }
 
 async function main() {
-	const version = process.env.ELECTRON_VERSION || '42.3.0';
+	const version = process.env.ELECTRON_VERSION || '43.8.8';
 	const platform = 'linux';
 	const arch = resolveArch();
 

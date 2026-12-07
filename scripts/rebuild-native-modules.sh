@@ -12,7 +12,7 @@
 # the clean-room patch in scripts/patches/ is applied to a pristine checkout.
 #
 # The canonical producer of the published release assets is the Build Native
-# Modules workflow in the dedicated github.com/wispr-flow-linux/native-modules
+# Modules workflow in the dedicated github.com/shirubasoft/wispr-flow-linux-native-modules
 # repo (where this script also lives, kept in sync). This vendored copy backs
 # only the opt-in local rebuild:
 #   - scripts/build-linux.sh step4, behind WISPR_NATIVE_REBUILD=1 (dev-only,
@@ -29,7 +29,7 @@
 #   <arch>      x86_64 | aarch64 | amd64 | arm64 | x64
 #   out_dir     where the verified .node + checksums + lock are written
 # Env:
-#   ELECTRON_VERSION   electron to target          (default: 42.3.0)
+#   ELECTRON_VERSION   electron to target          (default: 43.8.8)
 #   ELECTRON_BIN       electron binary for the runtime ABI assertion (optional
 #                      but STRONGLY recommended; without it the ABI check is
 #                      skipped and a wrong-ABI build could slip through)
@@ -44,10 +44,10 @@ set -uo pipefail
 readonly BSC_VERSION='12.5.0'        # better-sqlite3-multiple-ciphers
 readonly SQLITE_VERSION='5.1.7'      # sqlite3
 readonly REBUILD_VERSION='4.0.4'     # @electron/rebuild
-readonly ELECTRON_ABI='146'        # NODE_MODULE_VERSION (Electron 42/V8 14.8)
+readonly ELECTRON_ABI='148'        # NODE_MODULE_VERSION (Electron 43/V8 15.0)
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-electron_version="${ELECTRON_VERSION:-42.3.0}"
+electron_version="${ELECTRON_VERSION:-43.8.8}"
 patch_file="$script_dir/patches/v8-14.8-better-sqlite3-multiple-ciphers.patch"
 pinned_dir="$script_dir/native-modules"
 

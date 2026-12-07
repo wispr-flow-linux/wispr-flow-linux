@@ -47,8 +47,8 @@ export WM_CLASS
 # shellcheck source=scripts/setup/installer-pin.sh
 source "$script_dir/scripts/setup/installer-pin.sh"
 readonly APP_VERSION="$WISPR_VERSION"
-readonly ELECTRON_VERSION='42.3.0'
-readonly ELECTRON_MAJOR='42'
+readonly ELECTRON_VERSION='43.8.8'
+readonly ELECTRON_MAJOR='43'
 # Exported so scripts/build-linux.sh stages the versions the orchestrator
 # resolved (it defaults them when unset). They cannot be passed as
 # command-prefix assignments (VAR=x cmd): bash rejects a temporary assignment
