@@ -8,6 +8,21 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.4] - 2026-12-07 (shirubasoft fork)
+
+### Fixed
+
+- GNOME Wayland: the status pill's hover toolbar (the scratchpad and
+  notetaker buttons and their tooltips) and the toasts drawn above it, such as
+  meeting reminders, are no longer cut off. On GNOME the status window keeps
+  Wispr's own 512x614 size, since the extension's clip to the painted box
+  already lets clicks through the empty part. Other desktops keep the 200x110
+  window.
+- GNOME Wayland: at that size the helper's extension drops the pill's
+  always-on-top state while each new window maps, so Mutter still gives new
+  windows focus when they open under the pill.
+- The helper is now v0.1.6, which carries the extension change.
+
 ## [v1.0.5.3] - 2026-12-04 (shirubasoft fork)
 
 ### Fixed

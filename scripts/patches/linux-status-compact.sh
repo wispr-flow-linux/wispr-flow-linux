@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #===============================================================================
 # linux-status-compact.sh -- shrink the status-pill window to the pill's own
-# footprint on Linux, in the Wispr Flow main bundle (.webpack/main/index.js).
+# footprint on Linux outside GNOME, in the Wispr Flow main bundle
+# (.webpack/main/index.js).
 #
 # WHY THIS PATCH EXISTS
 # ---------------------
@@ -37,13 +38,20 @@
 #
 # THE PATCH
 # ---------
-# On Linux the branch returns a 200x110 box instead, still bottom-centred:
+# On Linux outside GNOME the branch returns a 200x110 box instead, still
+# bottom-centred:
 #
-#   return(/*WISPR_LINUX_STATUS_COMPACT*/"linux"===process.platform)
+#   return(/*WISPR_LINUX_STATUS_COMPACT*/"linux"===process.platform
+#       &&!/GNOME/.test(process.env.XDG_CURRENT_DESKTOP||""))
 #     ?{x:u+(h-200)/2,y:p+m-110,width:200,height:110}
 #     :{x:u+(h-l)/2,y:p+m-o,width:l,height:o}
 #
-# Toasts that the status window draws above the pill are clipped as a result.
+# The hover toolbar and the toasts that the status window draws above the pill
+# are clipped as a result. GNOME keeps Wispr's own size: there the helper's
+# GNOME extension clips the window's input to the painted box that
+# linux-status-shape.sh publishes, so the transparent canvas lets clicks
+# through anyway, and it drops the pill's "above" state while new windows map
+# so Mutter's focus rule above is not tripped either.
 #
 # Usage: linux-status-compact.sh <path-to-.webpack/main/index.js>
 #===============================================================================
@@ -76,7 +84,8 @@ if len(ms) != 1:
 m = ms[0]
 o, l, c, d = m['o'], m['l'], m['c'], m['d']
 text = (
-	'return(/*' + marker + '*/"linux"===process.platform)'
+	'return(/*' + marker + '*/"linux"===process.platform'
+	'&&!/GNOME/.test(process.env.XDG_CURRENT_DESKTOP||""))'
 	f'?{{x:{o}+({l}-200)/2,y:{c}+{d}-110,width:200,height:110}}'
 	':' + m.group(0)[len('return'):]
 )
@@ -84,13 +93,13 @@ src = src[:m.start()] + text + src[m.end():]
 
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
 	f.write(src)
-print("Patched: status window is 200x110 on Linux.")
+print("Patched: status window is 200x110 on Linux outside GNOME.")
 PY
 
 # --- Verify the result --------------------------------------------------------
 patch_verify_marker
 patch_expect_shape -qF \
-	'return(/*'"$MARKER"'*/"linux"===process.platform)?{x:' \
+	'return(/*'"$MARKER"'*/"linux"===process.platform&&!/GNOME/.test(process.env.XDG_CURRENT_DESKTOP||""))?{x:' \
 	-- 'compact status-bounds branch not in expected form.'
 
-patch_finish "status window compacted on Linux in $BUNDLE"
+patch_finish "status window compacted on Linux outside GNOME in $BUNDLE"
