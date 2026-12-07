@@ -261,3 +261,37 @@ Hit a build or runtime problem? Start with
 [troubleshooting.md](troubleshooting.md), and run `wispr-flow --doctor` on the
 installed package. The doctor surface usually points you at the cause faster
 than reading logs by hand.
+
+
+## AppImage with a native edge glow
+
+A local AppImage build can bundle a compatible Superwhisper indicator
+executable and GTK 4 layer-shell library supplied by the builder. Use
+architecture-matched files from sources you have permission to bundle.
+
+```bash
+WISPR_EDGE_GLOW_INDICATOR=/path/to/superwhisper-indicator \
+WISPR_EDGE_GLOW_LAYER_SHELL=/path/to/libgtk4-layer-shell.so.0 \
+  scripts/packaging/appimage.sh /path/to/electron-dist VERSION x86_64
+```
+
+The bundle targets native Wayland on Hyprland with the Lua dispatcher. The
+host needs GTK 4, Python 3, D-Bus, and the PulseAudio client tools (`pactl`
+and `parec`). PipeWire's PulseAudio-compatible server works. The indicator
+reads an optional accent from the Omarchy theme file and otherwise uses its
+own palette.
+
+Add this rule to your Hyprland Lua config and reload Hyprland. It keeps the
+layer anchored to the focused window while the renderer animates the glow.
+
+```lua
+hl.layer_rule({
+    match = { namespace = "^superwhisper-edge-glow$" },
+    no_anim = true,
+})
+```
+
+The bridge reads dictation phases from the launcher log and sends local
+microphone levels to the renderer. `WISPR_EDGE_GLOW=0` restores the normal
+launcher behavior. The renderer input protocol and log messages may change
+across app versions.
