@@ -8,6 +8,8 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.6] - 2026-12-07 (shirubasoft fork)
+
 ### Added
 
 - Notetaker records the other people in a meeting, not just you. Wispr Flow
