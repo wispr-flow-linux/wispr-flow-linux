@@ -107,3 +107,35 @@ cover by frame rects, so the clip does not help. A small window opening near
 the bottom centre would map unfocused under the full-size pill. The extension
 therefore drops the pill's above state on `window-created` and restores it
 once that window emits `shown` (or after 1 s, for windows created hidden).
+
+## Moving the pill (GNOME)
+
+Wispr's own pill drag can't work on Wayland: a client can't move its own
+window. The helper's GNOME extension (v0.1.7) does it in the compositor.
+Its pointer watch samples the left button. A press inside the painted box
+that moves 6px starts a compositor window move
+(`begin_grab_op(Meta.GrabOp.MOVING, ...)`), and Super+drag works as with
+any window. On `grab-op-end` the drop spot is saved to
+`~/.config/wispr-flow-linux/status-position.json`, as fractions of the
+monitor, and clamped on screen. A drop within 40px of the default spot
+clears it.
+
+The pill's actor is reparented into `global.top_window_group`, above Shell
+chrome such as the dock and the top bar. It goes back to `window_group`
+while the screen is locked or the overview is open.
+
+Two rules came out of a gnome-shell 50.1 segfault in an early version:
+
+- Never move a window from inside a grab-op signal. `move_frame()` from
+  `grab-op-end` crashed the shell, and with it the whole Wayland session.
+  The extension saves the drop spot in the handler and re-pins from an
+  idle. It also skips every pin while `global.display.is_grabbed()`.
+- Never try extension code in the live session. The helper repo's
+  `tests/nested-shell/run.sh` runs a throwaway headless gnome-shell on a
+  private D-Bus session, with keyfile settings and temporary dirs. It
+  drags a stand-in pill with a virtual pointer: away, back near home,
+  past each edge, over the Ubuntu dock, with and without Super.
+
+Known limits: a plain drag that starts on a toolbar button can fire that
+button (Super+drag never does), and a plain drag can't lift the pill
+higher than the 614px window is tall.
