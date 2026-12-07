@@ -1639,6 +1639,33 @@ JS
 	assert_idempotent "$PATCH_DIR/linux-mic-conflict.sh" "$FIX"
 }
 
+@test "mic-conflict: Linux also skips probes behind the keyboard source gate" {
+	cat > "$FIX" <<'JS'
+const flags={micConflictDetectionOn:()=>true};
+const actions={SB:{Keyboard:"keyboard"}};
+globalThis.probe=actionSource=>{
+    const state={ZZ:{actionSource}};
+    if(state.ZZ.actionSource!==actions.SB.Keyboard||!(0,flags.micConflictDetectionOn)()||false)return false;
+    return true;
+};
+JS
+	run bash "$PATCH_DIR/linux-mic-conflict.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	node - "$FIX" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const code = fs.readFileSync(process.argv[2], "utf8");
+for (const platform of ["linux", "win32", "darwin"]) {
+    const context = {process: {platform}};
+    vm.runInNewContext(code, context);
+    assert.equal(context.probe("keyboard"), platform !== "linux");
+    assert.equal(context.probe("other"), false);
+}
+JS
+	assert_idempotent "$PATCH_DIR/linux-mic-conflict.sh" "$FIX"
+}
+
 @test "mic-conflict: a plain feature-flag check is outside the patch site" {
 	echo 'if(!(0,flags$.micConflictDetectionOn)())return;' > "$FIX"
 	run bash "$PATCH_DIR/linux-mic-conflict.sh" "$FIX"

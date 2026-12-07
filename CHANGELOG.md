@@ -16,7 +16,7 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ### Changed
 
-- Wispr Flow 1.6.1655. Upstream removed the fetch-link picker, and with it
+- Wispr Flow 1.6.1710. Upstream removed the fetch-link picker, and with it
   one of the pickers the status pill anchors on Wayland. It also removed the
   credential store for extension connections that 1.6.1337 refused to run
   on Linux without a Secret Service keyring, so the "Secure credential

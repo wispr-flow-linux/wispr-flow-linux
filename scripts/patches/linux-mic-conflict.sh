@@ -15,7 +15,10 @@ import sys
 
 path, marker = Path(sys.argv[1]), sys.argv[2]
 data = path.read_text(encoding="utf-8", errors="surrogateescape")
-gate = re.compile(r'if\((?=!\(0,[\w$]+\.micConflictDetectionOn\)\(\)\|\|)')
+# In 1.6.1710 the watcher checks the action source before the feature flag.
+keyboard_gate = r'[\w$.]+\.actionSource!==[\w$.]+\.Keyboard\|\|'
+feature_gate = r'!\(0,[\w$]+\.micConflictDetectionOn\)\(\)\|\|'
+gate = re.compile(r'if\((?=(?:' + keyboard_gate + r')?' + feature_gate + r')')
 patched, count = gate.subn(f'if(/*{marker}*/"linux"===process.platform||', data)
 if count != 1:
     if count or "micConflictDetectionOn" in data or "[MicConflict]" in data:
@@ -27,6 +30,6 @@ path.write_text(patched, encoding="utf-8", errors="surrogateescape")
 PY
 
 patch_verify_marker
-patch_expect_shape -qE '/\*'"$MARKER"'(\*/"linux"===process\.platform\|\|!|: no watcher\*/)' \
+patch_expect_shape -qE '/\*'"$MARKER"'(\*/"linux"===process\.platform\|\||: no watcher\*/)' \
 	-- 'Linux mic-conflict gate is not in the expected form.'
 patch_finish 'Skipped the unsupported microphone-conflict check on Linux.'
