@@ -16,8 +16,9 @@
 #   label     what the literal is, for the report
 #   pattern   the literal or regex; no tabs
 #
-# Counts verified on 1.6.897, 1.6.937, 1.6.1209 and 1.6.1264, and on
-# 1.6.1337 with the upstream Linux-read count moved from 4 to 5.
+# Counts verified on 1.6.897, 1.6.937, 1.6.1209 and 1.6.1264, on 1.6.1337
+# with the upstream Linux-read count moved from 4 to 5, and on 1.6.1710 with
+# it back at 4 and the fetch-link picker gone.
 helper-resolver	main	F	1	the Dev-Mac helper log line	Running Dev Mac Helper service
 helper-resolver	main	F	1	the packaged-Windows helper log line	Running packaged Windows Helper service
 helper-resolver	main	F	1	the missing-helper error	Helper service script path not found
@@ -29,7 +30,7 @@ mac-gates	main	P	1	the early-out guard before getAppPath	\{if\([\w$]+\.[\w$]+\)r
 linux-deeplink	main	P	1	the cold-start argv deep-link parse	[(,][\w$]+(?:\.[\w$]+)?\)\{const [\w$]+=[\w$]+\(process\.argv\.find\(
 linux-disable-pill-drag	main	F	1	the drag-overlay state log line	[Drag Overlay]: Setting drag overlay state to
 linux-status-picker-anchor	main	F	1	the auto-polish picker log line	Showing auto polish picker
-linux-status-picker-anchor	main	F	1	the fetch-link picker forward handler	.ShowFetchLinkPicker,!1,
+linux-status-picker-anchor	main	F	0	the fetch-link picker forward handler (removed in 1.6.1710)	.ShowFetchLinkPicker,!1,
 linux-status-picker-anchor	main	F	1	the extension bubble menu log line	Showing extension context menu
 linux-status-picker-anchor	main	F	1	the shortcut-join drawer log line	Showing shortcut join drawer
 linux-status-picker-anchor	main	P	2	the DidHide cursor point sent to the status window	\.statusWindow,[\w$]+\.[\w$]+\.DidHide,\{cursorScreenPoint:[\w$]+\.screen\.getCursorScreenPoint\(\)\}
@@ -51,10 +52,10 @@ linux-status-compact	main	P	1	the bottom-centred status-window bounds return	ret
 # linux-status-shape: the status page titles itself once, at startup;
 # checked on the shipped 1.6.1209, 1.6.1264 and 1.6.1337 bundles.
 linux-status-shape	renderer/status	F	1	the status page's own title, which Status|x,y,w,h extends	document.title="Status"
-# upstream: the five Linux reads in 1.6.1337, each audited as needing no
+# upstream: the four Linux reads in 1.6.1710, each audited as needing no
 # patch: a `ps` fallback to /proc/<pid>/stat, a home-dir resolver arm, a
-# longer action timeout, MeetingDisplayMedia skipping its loopback handler,
-# and (new since 1.6.1264) the credential store refusing Electron's
-# basic_text safeStorage backend, i.e. no Secret Service keyring
-# (docs/troubleshooting.md).
-upstream	main	F	5	upstream's own Linux platform reads (a new one means a re-audit)	"linux"===process.platform
+# longer action timeout, and MeetingDisplayMedia skipping its loopback
+# handler. 1.6.1337 had a fifth, the credential store refusing Electron's
+# basic_text safeStorage backend (no Secret Service keyring); 1.6.1710
+# dropped it and only checks isEncryptionAvailable().
+upstream	main	F	4	upstream's own Linux platform reads (a new one means a re-audit)	"linux"===process.platform
