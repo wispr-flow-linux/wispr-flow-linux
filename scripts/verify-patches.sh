@@ -24,7 +24,11 @@
 #       pill's footprint on Linux
 #     * linux-status-picker-anchor.sh -> status pill pickers anchored at
 #       the pill on native Wayland (status window bounds added in main)
+#     * linux-meeting-loopback.sh -> meeting display-media handler installed
+#       on Linux with system loopback audio (Notetaker records the others)
 #   renderer bundles:
+#     * linux-meeting-system-raw.sh -> the hub asks for the meeting's system
+#       audio without echo cancellation, noise suppression or gain control
 #     * linux-status-shape.sh -> pill's painted box published in the title, so
 #       the compositor-side extension can shape the window's input area
 #     * linux-renderer-chrome.sh -> remaps the <html> platform class linux->win32
@@ -71,6 +75,8 @@ MARKERS=(
   "autostart: linux login items backed by an XDG autostart entry|F|WISPR_LINUX_AUTOSTART"
   "status-compact: linux status window shrunk to pill size|F|WISPR_LINUX_STATUS_COMPACT"
   "status-picker-anchor: pickers offset by the status window on Wayland|F|WISPR_LINUX_PICKER_ANCHOR"
+  "meeting-loopback: linux meeting system audio via loopback|F|WISPR_LINUX_MEETING_LOOPBACK"
+  "meeting-system-raw: hub captures system audio unprocessed on linux|F|WISPR_LINUX_MEETING_SYSTEM_RAW"
   "status-shape: linux status renderer publishes the pill's painted box|F|WISPR_LINUX_STATUS_SHAPE"
 )
 

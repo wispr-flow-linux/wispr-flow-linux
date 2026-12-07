@@ -19,6 +19,10 @@
 #   * linux-status-picker-anchor.sh     -> status pill pickers anchored at the
 #                                           pill on native Wayland (main adds the
 #                                           status window's bounds)
+#   * linux-meeting-loopback.sh         -> meeting display-media handler on Linux,
+#                                           answering with system loopback audio
+#   * linux-meeting-system-raw.sh       -> the hub's system-audio capture asks for
+#                                           no echo cancellation/NS/AGC on Linux
 #   * helper-resolver.sh                 -> prepends a Linux case to the helper-path
 #                                           ternary (inline and exported shapes)
 #
@@ -1430,4 +1434,153 @@ JS
 	[[ "$status" -ne 0 ]]
 	[[ "$output" == *'expected 1 status-bounds anchor, found 2'* ]]
 	! grep -q 'WISPR_LINUX_STATUS_COMPACT' "$FIX"
+}
+
+# =============================================================================
+# linux-meeting-loopback.sh
+# =============================================================================
+
+# The MeetingDisplayMedia install as 1.6.1710 ships it, wrapped so a test can
+# run it: the module returns the fake electron object with the handler it got.
+meeting_display_media_1710() {
+	cat <<'JS'
+let S=!1;const s=()=>({info(){},warn(){}}),_={$H:()=>null},r={session:{defaultSession:{setDisplayMediaRequestHandler(h){r.handler=h}}}};
+module.exports=function(){(function(){if(S)s().warn("[MeetingDisplayMedia] Handler already installed; skipping");else{if("linux"===process.platform)return s().info("[MeetingDisplayMedia] Skipping handler install on Linux (no system loopback path)"),void(S=!0);r.session.defaultSession.setDisplayMediaRequestHandler((e,t)=>{if("win32"===process.platform)return void t({audio:"loopback"});const n=(0,_.$H)();"process_tap"!==n?t({}):t({audio:{id:"loopbackAllDevices",name:"All loopback devices"}})}),S=!0,s().info("[MeetingDisplayMedia] Installed setDisplayMediaRequestHandler")}})();return r};
+JS
+}
+
+@test "meeting-loopback: drops the Linux skip and widens the win32 loopback branch (1.6.1710)" {
+	meeting_display_media_1710 > "$FIX"
+	run bash "$PATCH_DIR/linux-meeting-loopback.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	! grep -qF 'Skipping handler install on Linux' "$FIX"
+	grep -qF 'setDisplayMediaRequestHandler((e,t)=>{if(/*WISPR_LINUX_MEETING_LOOPBACK*/"win32"===process.platform||"linux"===process.platform)return void t({audio:"loopback"});' "$FIX"
+	# the already-installed guard and the macOS arms are untouched
+	grep -qF 'if(S)s().warn("[MeetingDisplayMedia] Handler already installed; skipping")' "$FIX"
+	grep -qF 't({audio:{id:"loopbackAllDevices",name:"All loopback devices"}})' "$FIX"
+	[[ "$(grep -o 'WISPR_LINUX_MEETING_LOOPBACK' "$FIX" | wc -l)" -eq 1 ]]
+	node_check "$FIX"
+}
+
+@test "meeting-loopback: Linux installs the handler and answers with loopback audio" {
+	if ! command -v node >/dev/null; then
+		skip 'node not installed'
+	fi
+	meeting_display_media_1710 > "$FIX.pristine.js"
+	meeting_display_media_1710 > "$FIX"
+	bash "$PATCH_DIR/linux-meeting-loopback.sh" "$FIX"
+	cp "$FIX" "$FIX.patched.js"
+	run node -e '
+		const answer = (file, platform) => {
+			Object.defineProperty(process, "platform", {value: platform});
+			const r = require(file)();
+			if (!r.handler) return "none";
+			let got; r.handler({}, x => { got = x; });
+			return got;
+		};
+		const [pristine, patched] = process.argv.slice(1);
+		console.log(JSON.stringify([
+			answer(pristine, "linux"),
+			answer(patched, "linux"),
+		]));
+	' "$FIX.pristine.js" "$FIX.patched.js"
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == '["none",{"audio":"loopback"}]' ]]
+	run node -e '
+		Object.defineProperty(process, "platform", {value: process.argv[2]});
+		const r = require(process.argv[1])();
+		let got; r.handler({}, x => { got = x; });
+		console.log(JSON.stringify(got));
+	' "$FIX.patched.js" win32
+	[[ "$output" == '{"audio":"loopback"}' ]]
+	run node -e '
+		Object.defineProperty(process, "platform", {value: process.argv[2]});
+		const r = require(process.argv[1])();
+		let got; r.handler({}, x => { got = x; });
+		console.log(JSON.stringify(got));
+	' "$FIX.patched.js" darwin
+	[[ "$output" == '{}' ]]
+}
+
+@test "meeting-loopback: idempotent on second run" {
+	meeting_display_media_1710 > "$FIX"
+	bash "$PATCH_DIR/linux-meeting-loopback.sh" "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-meeting-loopback.sh" "$FIX"
+}
+
+@test "meeting-loopback: bails when upstream no longer skips Linux" {
+	meeting_display_media_1710 | perl -pe 's/if\("linux"===process\.platform\)return s\(\)\.info\([^;]*;//' > "$FIX"
+	[[ "$(grep -c 'Skipping handler install' "$FIX")" -eq 0 ]]
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-meeting-loopback.sh" "$FIX"
+	[[ "$status" -ne 0 ]]
+	[[ "$output" == *'expected 1 Linux handler-skip anchor, found 0'* ]]
+	cmp -s "$FIX" "$FIX.before"
+}
+
+@test "meeting-loopback: bails when the win32 loopback branch is gone" {
+	meeting_display_media_1710 | sed 's/return void t({audio:"loopback"});/return void t({audio:"loopbackWithMute"});/' > "$FIX"
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-meeting-loopback.sh" "$FIX"
+	[[ "$status" -ne 0 ]]
+	[[ "$output" == *'expected 1 win32 loopback branch anchor, found 0'* ]]
+	cmp -s "$FIX" "$FIX.before"
+}
+
+# =============================================================================
+# linux-meeting-system-raw.sh
+# =============================================================================
+
+# The hub's two system-audio requests as 1.6.1710 ships them, next to the
+# microphone request, which already asks for raw capture.
+hub_system_capture_1710() {
+	cat <<'JS'
+const o={acquireStream:()=>navigator.mediaDevices.getDisplayMedia({audio:!0,video:!1}),recordDuration:1};async function q(e){if("system"===e){const e=await navigator.mediaDevices.getDisplayMedia({audio:!0,video:!1});return e}const t={echoCancellation:!1,noiseSuppression:!1,autoGainControl:!1,channelCount:1};return navigator.mediaDevices.getUserMedia({audio:t})}
+JS
+}
+
+@test "meeting-system-raw: both system-audio requests capture raw on linux only" {
+	hub_system_capture_1710 > "$FIX"
+	run bash "$PATCH_DIR/linux-meeting-system-raw.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == *'Patched: 2 system-audio getDisplayMedia site(s)'* ]]
+	[[ "$(grep -o 'getDisplayMedia({audio:/\*WISPR_LINUX_MEETING_SYSTEM_RAW\*/"linux"===window.electron.platform.os?{echoCancellation:!1,noiseSuppression:!1,autoGainControl:!1}:!0,video:!1})' "$FIX" | wc -l)" -eq 2 ]]
+	! grep -qF 'getDisplayMedia({audio:!0,video:!1})' "$FIX"
+	# the microphone request is untouched
+	grep -qF 'return navigator.mediaDevices.getUserMedia({audio:t})' "$FIX"
+	node_check "$FIX"
+}
+
+@test "meeting-system-raw: the request is raw on linux and !0 elsewhere" {
+	if ! command -v node >/dev/null; then
+		skip 'node not installed'
+	fi
+	echo 'module.exports=()=>navigator.mediaDevices.getDisplayMedia({audio:!0,video:!1});' > "$FIX"
+	bash "$PATCH_DIR/linux-meeting-system-raw.sh" "$FIX"
+	run node -e '
+		const req = require(process.argv[1]);
+		const ask = os => {
+			globalThis.window = {electron: {platform: {os}}};
+			let got; Object.defineProperty(globalThis, "navigator", {value: {mediaDevices: {getDisplayMedia: c => { got = c; }}}, configurable: true, writable: true});
+			req(); return got;
+		};
+		console.log(JSON.stringify([ask("linux"), ask("win32"), ask("darwin")]));
+	' "$FIX"
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == '[{"audio":{"echoCancellation":false,"noiseSuppression":false,"autoGainControl":false},"video":false},{"audio":true,"video":false},{"audio":true,"video":false}]' ]]
+}
+
+@test "meeting-system-raw: idempotent on second run" {
+	hub_system_capture_1710 > "$FIX"
+	bash "$PATCH_DIR/linux-meeting-system-raw.sh" "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-meeting-system-raw.sh" "$FIX"
+}
+
+@test "meeting-system-raw: bails when the request is gone" {
+	hub_system_capture_1710 | sed 's/getDisplayMedia({audio:!0,video:!1})/getDisplayMedia({audio:!0,video:!0})/g' > "$FIX"
+	cp "$FIX" "$FIX.before"
+	run bash "$PATCH_DIR/linux-meeting-system-raw.sh" "$FIX"
+	[[ "$status" -ne 0 ]]
+	[[ "$output" == *'expected at least 1 `getDisplayMedia({audio:!0,video:!1})` site, found 0'* ]]
+	cmp -s "$FIX" "$FIX.before"
 }
