@@ -6,7 +6,7 @@
 #
 # The addons (better_sqlite3.node + node_sqlite3.node) are rebuilt from public
 # npm + the V8 patch by the Build Native Modules workflow in the dedicated
-# github.com/wispr-flow-linux/native-modules repo and published there as release
+# github.com/shirubasoft/wispr-flow-linux-native-modules repo and published there as release
 # assets pinned in native-modules-version.txt (split out so these CI-consumed
 # artifacts don't inflate the main repo's Release download counts). Each release
 # ships, per arch:
@@ -18,7 +18,7 @@
 # (the plain names the Step-4 swap expects), AFTER:
 #   1. sha256 verification against the release's SHA256SUMS, and
 #   2. provenance verification -- the asset's native-modules.lock patch_sha256
-#      MUST equal this checkout's patch file, and its ABI must be 146. This is
+#      MUST equal this checkout's patch file, and its ABI must be 148. This is
 #      what makes the binary trustworthy: ELF magic alone cannot tell a stale,
 #      wrong-ABI, or wrong-patch build from a correct one.
 # It prints the dest dir to stdout (diagnostics go to stderr). CI sets
@@ -34,8 +34,8 @@
 #===============================================================================
 set -uo pipefail
 
-readonly NATIVE_REPO='wispr-flow-linux/native-modules'
-readonly EXPECT_ABI='146'
+readonly NATIVE_REPO='shirubasoft/wispr-flow-linux-native-modules'
+readonly EXPECT_ABI='148'
 
 log() { printf '%s\n' "$*" >&2; }
 die() { printf 'fetch-native-bin: %s\n' "$*" >&2; exit 1; }

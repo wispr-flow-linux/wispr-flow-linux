@@ -287,7 +287,7 @@ fi
 
 %changelog
 * Thu Jun 04 2026 Wispr Flow Linux port - $RPM_VERSION-$RELEASE
-- Electron 42.3.0 + clean-room Rust helper; sqlite natives rebuilt for V8 14.8;
+- Electron 43.8.8 + clean-room Rust helper; sqlite natives rebuilt for V8 15.0;
   macOS-only Applications-folder guard gated to darwin. Full launcher sources
   launcher-common.sh + doctor.sh.
 EOF

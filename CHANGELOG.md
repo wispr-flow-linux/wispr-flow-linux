@@ -8,6 +8,20 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+## [v1.0.5.5] - 2026-12-07 (shirubasoft fork)
+
+### Changed
+
+- Wispr Flow 1.6.1710, up from 1.6.1337. It moves to Electron 43.8.8.
+- The native sqlite modules are rebuilt for Electron 43 (ABI 148, V8 15.0)
+  and now come from `shirubasoft/wispr-flow-linux-native-modules` (`native-v2`).
+  The existing V8 patch applies unchanged.
+- `linux-status-picker-anchor.sh` skips the fetch-link picker site when the
+  bundle has none: 1.6.1710 removed that picker.
+- The tripwires follow 1.6.1710: Wispr's own Linux platform checks went from
+  5 to 4 (the credential store no longer refuses the `basic_text` safeStorage
+  backend), and the fetch-link picker handler is gone.
+
 ## [v1.0.5.4] - 2026-12-07 (shirubasoft fork)
 
 ### Fixed

@@ -794,6 +794,18 @@ pad_drawer_body() {
 	assert_idempotent "$PATCH_DIR/linux-status-picker-anchor.sh" "$FIX"
 }
 
+@test "picker-anchor: skips site B when the fetch-link picker is gone (1.6.1710)" {
+	write_picker_fixture
+	# drop the ShowFetchLinkPicker/HideFetchLinkPicker handler pair
+	perl -0pi -e 's/,\(0,g\.Z4\)\(d\.qM\.ShowFetchLinkPicker.*?HideFetchLinkPicker\)\}\)//' "$FIX"
+	[[ "$(grep -c 'FetchLinkPicker' "$FIX")" -eq 0 ]]
+	run bash "$PATCH_DIR/linux-status-picker-anchor.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == *"3 picker forwards, 2 DidHide cursor points"* ]]
+	[[ "$(grep -o 'WISPR_LINUX_PICKER_ANCHOR' "$FIX" | wc -l)" -eq 5 ]]
+	node_check "$FIX"
+}
+
 @test "picker-anchor: bails and writes nothing when one site is missing" {
 	write_picker_fixture
 	sed -i 's/"Showing extension context menu"/"Opening extension context menu"/' "$FIX"

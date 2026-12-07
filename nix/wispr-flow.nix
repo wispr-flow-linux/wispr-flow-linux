@@ -3,7 +3,7 @@
   stdenvNoCC,
   rustPlatform,
   fetchFromGitHub,
-  electron_42,
+  electron_43,
   p7zip,
   icoutils,
   imagemagick,
@@ -19,7 +19,7 @@
 }:
 let
   pname = "wispr-flow";
-  version = "1.6.1337";
+  version = "1.6.1710";
 
   #============================================================================
   # Source: the user-supplied Wispr Flow Windows installer (a Squirrel .exe).
@@ -121,7 +121,7 @@ let
   # (.pak files, locales/, etc.). We copy the ELF into our own tree so that
   # /proc/self/exe — and therefore process.resourcesPath — resolves to a dir
   # that contains the app's resources, not stock electron's.
-  electronUnwrapped = electron_42.passthru.unwrapped or electron_42;
+  electronUnwrapped = electron_43.passthru.unwrapped or electron_43;
   electronDir = "${electronUnwrapped}/libexec/electron";
 
   desktopItem = makeDesktopItem {
@@ -169,7 +169,7 @@ stdenvNoCC.mkDerivation {
   # staging scripts' deterministic parts directly is the cleaner path.
   #
   # NATIVE-MODULE NOTE: the shipped better-sqlite3-multiple-ciphers + sqlite3
-  # *.node are Windows PE binaries and must be rebuilt for the Linux Electron 42
+  # *.node are Windows PE binaries and must be rebuilt for the Linux Electron 43
   # ABI (see scripts/build-linux.sh step 4 and the V8 14.8 patch under
   # scripts/patches/). That rebuild needs npm deps + a toolchain and is not
   # hermetic here, so it is NOT performed in this derivation: the app launches
@@ -271,11 +271,11 @@ stdenvNoCC.mkDerivation {
     ln -s $electron_tree/resources $out/lib/wispr-flow/resources
 
     #-- Electron wrapper: keep stock electron's GTK/GIO/GDK env, exec our ELF -
-    head -n -1 ${electron_42}/bin/electron > $electron_tree/electron-wrapper
+    head -n -1 ${electron_43}/bin/electron > $electron_tree/electron-wrapper
     echo "exec \"$electron_tree/wispr-flow\" \"\$@\"" >> $electron_tree/electron-wrapper
     chmod +x $electron_tree/electron-wrapper
     substituteInPlace $electron_tree/electron-wrapper \
-      --replace-quiet "${electron_42}/libexec/electron/chrome-sandbox" \
+      --replace-quiet "${electron_43}/libexec/electron/chrome-sandbox" \
         "$electron_tree/chrome-sandbox"
 
     #-- Icons ----------------------------------------------------------------

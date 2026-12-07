@@ -26,7 +26,8 @@
 # -----------------------------------------------------
 # The status renderer reads window.screenX seven times, at six sites:
 #   1. auto-polish button  -> ShowAutoPolishPicker     (patched, site A)
-#   2. fetch-link button   -> ShowFetchLinkPicker      (patched, site B)
+#   2. fetch-link button   -> ShowFetchLinkPicker      (patched, site B;
+#      gone in 1.6.1710: the channel is absent, so site B is skipped)
 #   3. extension bubble,   -> ShowExtensionContextMenu (patched, site C)
 #      RegisterExtensionStatusBubble "contextMenu" action
 #   4. shortcut-join       -> ShowShortcutJoinDrawer   (patched, site D)
@@ -99,7 +100,11 @@ sites = [
 		+ Q + r'Showing auto polish picker' + Q + r'[^{}]{0,200}?'
 		+ fwd('contextMenuWindow', 'ShowAutoPolishPicker')
 		+ r'(?P<arg>(?P=p))\)')),
-	("B fetch-link picker", 1, "in", re.compile(
+	# 1.6.1710 dropped the fetch-link picker: no ShowFetchLinkPicker channel
+	# anywhere in main. Its absence is a removal, not a moved anchor, so site
+	# B is required only while the channel still exists.
+	("B fetch-link picker", 1 if "ShowFetchLinkPicker" in src else 0, "in",
+	 re.compile(
 		r'\.ShowFetchLinkPicker,!1,(?P<p>' + ID + r')=>\{[^{}]{0,300}?'
 		+ fwd('contextMenuWindow', 'ShowFetchLinkPicker')
 		+ r'(?P<arg>(?P=p))\)')),
@@ -164,7 +169,7 @@ for start, end, text in edits:
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
 	f.write(src)
 print(f"Patched: status-window offset applied at {len(edits)} site(s) "
-      f"(4 picker forwards, 2 DidHide cursor points).")
+      f"({len(edits) - 2} picker forwards, 2 DidHide cursor points).")
 PY
 
 # --- Verify the result --------------------------------------------------------

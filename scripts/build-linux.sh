@@ -59,8 +59,8 @@ if [[ -z "${APP_VERSION:-}" ]]; then
   source "$SCRIPT_DIR/setup/installer-pin.sh"
   APP_VERSION="$WISPR_VERSION"
 fi
-ELECTRON_MAJOR="${ELECTRON_MAJOR:-42}"
-ELECTRON_VERSION="${ELECTRON_VERSION:-42.3.0}"
+ELECTRON_MAJOR="${ELECTRON_MAJOR:-43}"
+ELECTRON_VERSION="${ELECTRON_VERSION:-43.8.8}"
 ARCH="${ARCH:-x64}"   # linux-x64; the helper + sqlite must match
 
 # ---- helpers -----------------------------------------------------------------
@@ -457,7 +457,7 @@ elf_magic() {
 #        artifact. Opt in with WISPR_NATIVE_REBUILD=1 for a from-source rebuild
 #        against the HOST glibc (fine for "does it launch here", NOT portable to
 #        other distros). The builder + producer workflow live in their own repo
-#        (github.com/wispr-flow-linux/native-modules); rebuild-native-modules.sh
+#        (github.com/shirubasoft/wispr-flow-linux-native-modules); rebuild-native-modules.sh
 #        is vendored here only to back this opt-in.
 # The full rationale (V8 14.8 patch, the artifact model) lives in
 # docs/learnings/electron42-v8-sqlite.md and docs/decisions.md.
@@ -488,7 +488,7 @@ resolve_native_modules() {
   if [[ -n ${GITHUB_ACTIONS:-} || -n ${CI:-} ]]; then
     warn "In CI: refusing to rebuild locally. Publish the native-modules"
     warn "  release first (the Build Native Modules workflow in"
-    warn "  github.com/wispr-flow-linux/native-modules)."
+    warn "  github.com/shirubasoft/wispr-flow-linux-native-modules)."
     exit 1
   fi
 
