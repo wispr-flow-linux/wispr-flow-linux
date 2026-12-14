@@ -385,6 +385,32 @@ teardown() {
 	[[ $ELECTRON_FORCE_IS_PACKAGED == 'true' ]]
 }
 
+@test "setup_electron_env: KDE can find Fedora's unversioned qtpaths" {
+	local bin="$TEST_TMP/bin" qt="$TEST_TMP/qt/bin"
+	mkdir -p "$bin" "$qt"
+	printf '#!/bin/bash\n[[ $1 == --binaries-dir ]] && echo "%s"\n' \
+		"$qt" > "$bin/qtpaths6"
+	printf '#!/bin/bash\necho "$XDG_CONFIG_HOME"\n' > "$qt/qtpaths"
+	chmod +x "$bin/qtpaths6" "$qt/qtpaths"
+	local PATH="$bin" KDE_SESSION_VERSION=6
+	setup_electron_env
+	[[ "$(qtpaths --writable-path ConfigLocation)" == "$XDG_CONFIG_HOME" ]]
+}
+
+@test "setup_electron_env: leaves other desktops and existing qtpaths alone" {
+	local bin="$TEST_TMP/bin"
+	mkdir -p "$bin"
+	printf '#!/bin/bash\n: > "%s/probed"\n' "$TEST_TMP" > "$bin/qtpaths6"
+	chmod +x "$bin/qtpaths6"
+	local PATH="$bin" KDE_SESSION_VERSION=''
+	setup_electron_env
+	[[ "$PATH" == "$bin" && ! -e "$TEST_TMP/probed" ]]
+	KDE_SESSION_VERSION=6
+	/bin/ln -s qtpaths6 "$bin/qtpaths"
+	setup_electron_env
+	[[ "$PATH" == "$bin" && ! -e "$TEST_TMP/probed" ]]
+}
+
 # =============================================================================
 # cleanup_stale_lock
 # =============================================================================

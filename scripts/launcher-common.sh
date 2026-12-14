@@ -200,6 +200,17 @@ setup_electron_env() {
 	# the Electron binary is also renamed to 'wispr-flow' (off 'electron')
 	# for the same reason, but the env var guarantees it.
 	export ELECTRON_FORCE_IS_PACKAGED=true
+
+	# KDE's xdg-mime calls qtpaths. Fedora puts only qtpaths6 on PATH.
+	if [[ ${KDE_SESSION_VERSION:-} == 6 ]] &&
+		! command -v qtpaths >/dev/null &&
+		command -v qtpaths6 >/dev/null; then
+		local qt_bin
+		if qt_bin=$(qtpaths6 --binaries-dir 2>/dev/null) &&
+			[[ $qt_bin == /* && -x $qt_bin/qtpaths ]]; then
+			export PATH="$PATH:$qt_bin"
+		fi
+	fi
 }
 
 # Clean up a stale Electron SingletonLock if the owning process is gone.
