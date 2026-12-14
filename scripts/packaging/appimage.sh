@@ -93,6 +93,16 @@ cp "$SCRIPTS_DIR/launcher-common.sh" "$APP_LIBDIR/launcher-common.sh"
 cp "$SCRIPTS_DIR/doctor.sh" "$APP_LIBDIR/doctor.sh"
 chmod 0644 "$APP_LIBDIR/launcher-common.sh" "$APP_LIBDIR/doctor.sh"
 
+if [[ -n ${WISPR_EDGE_GLOW_INDICATOR:-} ]]; then
+  say 'Staging the optional native edge glow'
+  [[ -x $WISPR_EDGE_GLOW_INDICATOR ]] || die 'Indicator is not executable'
+  [[ -r ${WISPR_EDGE_GLOW_LAYER_SHELL:-} ]] || die 'GTK layer-shell library not found'
+  glow_dir="$APP_LIBDIR/edge-glow"
+  install -Dm755 "$WISPR_EDGE_GLOW_INDICATOR" "$glow_dir/superwhisper-indicator"
+  install -Dm644 "$WISPR_EDGE_GLOW_LAYER_SHELL" "$glow_dir/lib/libgtk4-layer-shell.so.0"
+  install -m644 "$SCRIPTS_DIR"/edge-glow/{bridge.py,meter.py,indicator-bus.conf} "$glow_dir/"
+fi
+
 say "AppRun"
 cat > "$APPDIR/AppRun" <<EOF
 #!/usr/bin/env bash
@@ -155,6 +165,12 @@ build_electron_args 'appimage'
 
 log_message "Executing: \$electron_bin \${electron_args[*]} \$*"
 cd "\$HOME" || exit 1
+if [[ \${WISPR_EDGE_GLOW:-1} != 0 &&
+      -n \${HYPRLAND_INSTANCE_SIGNATURE:-} && -n \${WAYLAND_DISPLAY:-} &&
+      -f "\$app_dir/edge-glow/bridge.py" ]] && command -v python3 >/dev/null; then
+  exec python3 "\$app_dir/edge-glow/bridge.py" "\$log_file" \\
+    "\$electron_bin" "\${electron_args[@]}" "\$@" >> "\$log_file" 2>&1
+fi
 exec "\$electron_bin" "\${electron_args[@]}" "\$@" >> "\$log_file" 2>&1
 EOF
 chmod 0755 "$APPDIR/AppRun"
