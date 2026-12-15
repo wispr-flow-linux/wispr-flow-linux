@@ -399,6 +399,65 @@ Wayland path (`/dev/uinput` and `wl-clipboard`), so nothing else in
 If the dead zone is still there under XWayland, that is a different bug:
 open an issue with `--doctor` output and say which compositor.
 
+## The status pill sits in the middle (or top-left) of the screen on KDE Plasma
+
+On native Wayland the app cannot place its own windows, so the pill's
+bottom-centre position request is ignored and KWin puts the window wherever it
+likes: usually mid-screen, or at a screen edge after the window is recreated.
+Dragging is disabled on Linux for the same reason
+([`linux-disable-pill-drag.sh`](../scripts/patches/linux-disable-pill-drag.sh)).
+KWin can place it for you with a window rule.
+
+### Fix
+
+Add a rule that forces the position of the Status window. Write it to
+`~/.config/kwinrulesrc` (merge the group and the `Order` entry if the file
+already has rules), then reload KWin. System Settings > Window Management >
+Window Rules edits the same file.
+
+```ini
+[General]
+Order=wispr-flow-status
+
+[wispr-flow-status]
+Description=Wispr Flow status pill: bottom-centre
+wmclass=wispr-flow
+wmclasscomplete=false
+wmclassmatch=1
+title=Status
+titlematch=2
+position=658,881
+positionrule=2
+```
+
+```bash
+gdbus call --session --dest org.kde.KWin --object-path /KWin \
+	--method org.kde.KWin.reconfigure
+```
+
+`position` is the window's top-left corner, so it depends on your screen and on
+the window's size:
+
+```
+x = (screen_width  - window_width) / 2
+y = work_area_bottom - window_height
+```
+
+The example is for a 1829x1143 screen with a 46 px panel and a 512x216 window.
+The window is 200x110 in the shipped package, so there the values are `814,987`
+on the same screen. `work_area_bottom` is the screen height minus the panel.
+
+Match the title by substring. The window is created as "Flow Status Indicator"
+and renamed "Status" a moment later; an exact match on "Status" misses the
+window whenever it is recreated and it falls back to KWin's placement.
+
+The rule only moves the window. Its transparent area still takes clicks on
+native Wayland (see the section above), now at the bottom of the screen rather
+than the middle.
+
+This is not needed under XWayland (`WISPR_USE_X11=1`), where the app places the
+window itself.
+
 ## Selection reads come back empty
 
 `GetSelectedTextViaCopy` returns nothing in some apps.
