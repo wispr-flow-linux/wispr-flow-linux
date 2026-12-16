@@ -33,6 +33,10 @@
 # disappeared in the 1.5.695 refactor (which is why the old anchor no-oped and
 # verify-patches.sh failed on the absent WISPR_LINUX_FRAMELESS marker).
 #
+# In 1.6.1865 the meeting recorder also uses a two-way switch. Verify its
+# non-macOS branch already sets all three properties and mark it in place.
+# The older gated branch below still needs widening on earlier releases.
+#
 # THE PATCH (surgical, widen ONE predicate at the window-config site)
 # -------------------------------------------------------------------
 # At the affected window-config site we widen the win32 predicate so Linux takes
@@ -95,10 +99,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 patch_begin "WISPR_LINUX_FRAMELESS" "${1:-}" "extract/app/.webpack/main/index.js"
 
 # --- Patch (anchored on stable developer string literals) ---------------------
-# Each window-config site of the gap shape gets its inline win32 predicate
-# widened to also match linux. We assert the match count and set a per-site
-# flag; a partial application (some sites widened, some missed because the
-# bundle layout changed) emits a WARNING: line that CI greps for.
+# Exactly one supported meeting recorder config must be present.
 python3 - "$BUNDLE" "$MARKER" <<'PY'
 import sys, io, re
 path, marker = sys.argv[1], sys.argv[2]
@@ -129,17 +130,21 @@ site = re.compile(
     r'(?=[^{}]*autoHideMenuBar:!0)'                       #      has no menubar
     r'[^{}]*\}\))'                                         #   ...} )
 )
-matches = list(site.finditer(data))
-
-# How many window configs of this shape SHOULD exist. The 1.5.695 audit found
-# exactly one (the meeting_recorder window). If the bundle ever sprouts another
-# of this exact shape, EXPECTED must be bumped deliberately after re-auditing --
-# we do not silently widen an unknown count.
-EXPECTED = 1
-if len(matches) != EXPECTED:
+# Inspectors have similar two-way switches. Stay in the recorder's config
+# statement and require both branches to mutate the same options object.
+native = re.compile(
+    Q + r'meeting_recorder' + Q + r',' + Q + r'preload\.js' + Q
+    + r'\)[^;]{0,500}\};[\w$]+\.[\w$]+\?Object\.assign\((?P<var>[\w$]+),'
+    + r'\{[^{};]{0,500}\}\):(?P<assign>Object\.assign\((?P=var),'
+    + r'\{titleBarStyle:' + Q + r'hidden' + Q + r',frame:!1,autoHideMenuBar:!0\}\))'
+)
+legacy = list(site.finditer(data))
+supported = list(native.finditer(data))
+count = len(legacy) + len(supported)
+if count != 1:
     sys.exit(
-        f"ERROR: expected exactly {EXPECTED} frameless window-config site(s), "
-        f"found {len(matches)}. Bundle layout may have changed; re-audit "
+        f"ERROR: expected exactly 1 frameless window-config site, "
+        f"found {count}. Bundle layout may have changed; re-audit "
         f"titleBarStyle/hiddenInset/autoHideMenuBar sites before patching."
     )
 
@@ -154,42 +159,25 @@ def widen(m):
         + m.group(2)
     )
 
-site_done = bool(matches)
-data = site.sub(widen, data, count=EXPECTED)
-
-# Partial-application guard (multi-site pattern). With EXPECTED==1 this is a
-# belt-and-braces check, but it keeps the WARNING: contract if EXPECTED grows.
-if not site_done:
-    print(
-        "  WARNING: " + marker + " partial -- meetingRecorder=" + str(site_done)
-        + "; Linux chrome windows will render with a native title bar + menu "
-        + "bar (the .win32 chrome controls will be misplaced)."
-    )
+if supported:
+    offset = supported[0].start('assign')
+    data = data[:offset] + '/*' + marker + '*/' + data[offset:]
+    print("Verified upstream frameless meeting recorder on Linux.")
+else:
+    data = site.sub(widen, data, count=1)
+    print("Patched meeting recorder window predicate to also match Linux.")
 
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
     f.write(data)
-print(f"Patched: widened {EXPECTED} win32 window-config predicate(s) to also "
-      f"match linux (config var(s): "
-      f"{', '.join(sorted({m.group('var') for m in matches}))}).")
 PY
 
 # --- Verify the result --------------------------------------------------------
 patch_verify_marker
 
-# Confirm the widened predicate is well-formed: the marker must sit inside a
-# parenthesised win32||linux predicate immediately before the hidden-title-bar
-# Object.assign.
+# The marker precedes either the widened predicate or the native assignment.
 patch_expect_shape -qE \
-	'/\*'"$MARKER"'\*/[`"'"'"']win32[`"'"'"']===process\.platform\|\|"linux"===process\.platform\)&&Object\.assign' \
-	-- 'widened predicate not in expected form.'
+	'/\*'"$MARKER"'\*/([`"'"'"']win32[`"'"'"']===process\.platform\|\|"linux"===process\.platform\)&&)?Object\.assign' \
+	-- 'frameless window config not in expected form.'
 
 # Syntax-check the patched bundle.
-patch_finish "Linux frameless window-config branch widened in $BUNDLE"
-echo
-echo "Patched window config now does (conceptually):"
-echo "  isMac ? {frame:false,titleBarStyle:'hidden',...}"
-echo "        : (isWin32 || isLinux) && {titleBarStyle:'hidden',frame:false,"
-echo "                                   autoHideMenuBar:true};"
-echo
-echo "Linux now gets the same hidden-title-bar chrome as Windows; the renderer"
-echo "CSS patch's .win32 min/max/close controls render in a frameless window."
+patch_finish "Linux frameless meeting recorder verified in $BUNDLE"

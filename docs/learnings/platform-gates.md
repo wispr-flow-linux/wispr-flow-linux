@@ -210,10 +210,8 @@ left its siblings seeding `-1` (e.g. `"-1+77"` for `open_meeting_recorder`).
 
 **Still gated out, deliberately deferred (known limits, not patched):**
 
-- **Meeting features behind `tD`** — speaker attribution, meeting auto-detect,
-  system-audio loopback — lean on macOS app-introspection / ScreenCaptureKit. A
-  real fix is large (PipeWire loopback, wiring the helper's active-app detection
-  in); the loopback path already skips gracefully on Linux.
+- **Meeting features behind `tD`** such as automatic meeting detection and
+  platform-specific speaker attribution rely on OS integration.
 - **Telemetry cosmetics** — Linux reports `UNSPECIFIED` / `desktop_mac` (the
   client-info proto has no `LINUX` enum) and the tray uses `TrayIconWindows.png`.
   Harmless; patch only if upstream dashboards or branding start to care.
@@ -246,24 +244,38 @@ every database path went through the `~/Library` constant until
 
 ## Upstream's own Linux reads
 
-Upstream reads `"linux"===process.platform` itself in a handful of places,
-and the `upstream` line in `scripts/patches/tripwires.tsv` counts them so a
-new one stops the nightly bump. In 1.6.1337 there are five, and none needs a
-patch:
+Version 1.6.1865 has 48 direct `"linux"===process.platform` checks in
+the main bundle, up from four in 1.6.1655. The `upstream` line in
+`scripts/patches/tripwires.tsv` counts them. Many more callers use the
+shared platform flags. Check the functions behind those flags too.
 
-- a `ps` failure falls back to `/proc/<pid>/stat`
-- the home-dir resolver's Linux arm (`/root` or `/home/<user>`)
-- a longer action-completion timeout (60s instead of 30s)
-- MeetingDisplayMedia skips its loopback capture handler
-- the extension-connections credential store throws "Secure credential
-  storage is unavailable on this device." when Electron's safeStorage fell
-  back to `basic_text`, i.e. no Secret Service keyring is running
+- The Linux bootstrap relaunches with `--ozone-platform=x11` when the
+  platform is missing. The launcher supplies the session backend before
+  that decision. Upstream already takes the single-instance lock before
+  loading the app.
+- The four-pipe helper service and the vendor's command-line utilities
+  share a resolver. Only the service accepts our helper's IPC protocol.
+  Redirecting the shared path would start extra daemons for utility calls.
+- The Windows, Linux and macOS shortcut maps now have separate selectors.
+  The evdev helper accepts modifier-only shortcuts. Preserve the Linux
+  platform flags for the rest of the renderer, including its window CSS.
+- Native meeting capture uses `pw-record` or `parec` on Linux. The
+  display-media patch still serves renderer requests for loopback audio.
+- Upstream also handles Linux profile paths, file locks, sleep events,
+  meeting detection, window controls, diagnostics and GPU settings.
+  Its AppImage update and login paths would conflict with the packaged
+  launcher and its XDG autostart entry.
 
-The last one arrived between 1.6.1264 and 1.6.1297. It is upstream
-declining to encrypt connector tokens under a fixed key, so the port leaves
-it alone and documents the keyring fix in `docs/troubleshooting.md`.
-When the count moves again, run the audit below, add the new read here, and
-bump the count.
+1.6.1297 through 1.6.1337 had a fifth: the extension-connections credential
+store threw "Secure credential storage is unavailable on this device." when
+Electron's safeStorage fell back to `basic_text`, i.e. no Secret Service
+keyring was running. That was upstream declining to encrypt connector tokens
+under a fixed key, so the port left it alone and documented the keyring fix
+in `docs/troubleshooting.md`. By 1.6.1568 the store
+(`extension-connections-composio`) is gone from the bundle and the read went
+with it, which is a count going down, not a new read to audit.
+When the count moves again, run the audit below, add or drop the read here,
+and move the count.
 
 ## How to re-run this audit on a new Wispr version
 

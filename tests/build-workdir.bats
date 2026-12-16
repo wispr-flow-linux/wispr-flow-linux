@@ -12,6 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 setup() {
+	unset WISPR_LINUX_UTILITY_BIN
 	TEST_TMP=$(mktemp -d)
 	export TEST_TMP
 }
@@ -81,6 +82,39 @@ _assert_exact_mirror() {
 # =============================================================================
 # step2_stage_resources
 # =============================================================================
+
+@test "step 2: supplies the Linux tray icon from the bundled logo" {
+	_source_build_linux
+	mkdir -p "$RESOURCES_SRC/assets/logos"
+	printf 'logo' > "$RESOURCES_SRC/assets/logos/wispr-logo.png"
+	step2_stage_resources
+	cmp "$RESOURCES_SRC/assets/logos/wispr-logo.png" "$STAGE/wispr.png"
+	printf 'native' > "$RESOURCES_SRC/wispr.png"
+	step2_stage_resources
+	cmp "$RESOURCES_SRC/wispr.png" "$STAGE/wispr.png"
+}
+
+@test "step 2: stages the optional window utility separately from the IPC service" {
+	_source_build_linux
+	WISPR_LINUX_UTILITY_BIN="$TEST_TMP/window helper"
+	printf '#!/bin/sh\nexit 0\n' > "$WISPR_LINUX_UTILITY_BIN"
+	chmod +x "$WISPR_LINUX_UTILITY_BIN"
+	step2_stage_resources
+	local utility="$STAGE/rust-native-helper/wispr-flow-helper"
+	[[ -x $utility ]]
+	cmp "$WISPR_LINUX_UTILITY_BIN" "$utility"
+	[[ ! -e "$STAGE/Release/wispr-flow-linux-helper" ]]
+	unset WISPR_LINUX_UTILITY_BIN
+	step2_stage_resources
+	[[ ! -e $utility ]]
+}
+
+@test "step 2: rejects a missing window utility override" {
+	_source_build_linux
+	WISPR_LINUX_UTILITY_BIN="$TEST_TMP/missing"
+	run step2_stage_resources
+	[[ $status -ne 0 && $output == *'WISPR_LINUX_UTILITY_BIN'* ]]
+}
 
 @test "step 2: keeps downloads/ and clears every other build output" {
 	_source_build_linux

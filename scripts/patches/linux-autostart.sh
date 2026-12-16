@@ -18,11 +18,14 @@
 # included. linux-autostart.js (beside this file) replaces the two methods
 # on Linux with an XDG autostart entry carrying `--hidden`, which is how
 # Anthropic's official Claude Desktop for Linux does it. Replacing the
-# methods rather than patching each caller keeps this patch free of
-# minified-identifier anchors: it only needs a place to stand at the top of
-# the bundle. The three call shapes above are tripwires (the toggle's
-# argument as `[\w$]+`, since only the call matters), so a caller that
+# methods covers all three callers in older builds. The three call
+# shapes above are tripwires (the toggle's argument as `[\w$]+`, since
+# only the call matters), so a caller that
 # moves or disappears fails by name in step 3.
+#
+# In 1.6.1865 a Linux-specific writer would also create an AppImage
+# autostart entry on every launch. Route its explicit changes through
+# the shim, skip that refresh, and honor --hidden on a second launch.
 #
 # Insertion: right after the webpack license banner on line 1 when there is
 # one (the same slot linux-early-singleton.sh uses; the two do not depend on
@@ -44,7 +47,7 @@ patch_begin "WISPR_LINUX_AUTOSTART" "${1:-}"
 SHIM="$PATCH_LIB_DIR/linux-autostart.js"
 
 python3 - "$BUNDLE" "$MARKER" "$SHIM" <<'PY'
-import io, sys
+import io, re, sys
 
 path, marker, shim_path = sys.argv[1], sys.argv[2], sys.argv[3]
 with io.open(path, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -56,6 +59,42 @@ if not shim.startswith("/*" + marker + "*/"):
 	sys.exit(f"ERROR: {shim_path} must open with the {marker} marker.")
 if not shim.endswith("\n"):
 	shim += "\n"
+
+if '"ai.wispr.Flow.desktop"' in src:
+	def replace_once(pattern, replacement, label):
+		global src
+		src, count = re.subn(pattern, replacement, src)
+		if count != 1:
+			sys.exit(f"ERROR: expected one Linux {label}, found {count}.")
+
+	# Both Settings and the new-user hook call this same async writer.
+	replace_once(
+		r'(?P<head>=async (?P<enabled>[\w$]+)=>\{)'
+		r'(?=const [\w$]+=[\w$]+\(\)\.join\((?P<app>[\w$]+\.app)'
+		r'\.getPath\("appData"\),"autostart","ai\.wispr\.Flow\.desktop"\);)',
+		r'\g<head>if("linux"===process.platform)return '
+		r'\g<app>.setLoginItemSettings({openAtLogin:\g<enabled>});',
+		'autostart writer',
+	)
+
+	# Preserve user edits and existing profiles with no desktop entry.
+	# The shim repairs only a missing TryExec target on the first get().
+	replace_once(
+		r',[\w$]+\.[\w$]+&&\((?P<p>[\w$]+)=[\w$]+\.[\w$]+\.prefs,'
+		r'[\w$]+\.app\.isPackaged&&void 0!==(?P=p)\?\.user\?\.openAtLogin'
+		r'&&\(0,[\w$]+\.[\w$]+\)\((?P=p)\.user\.openAtLogin\)\)(?=,)',
+		'', 'autostart refresh',
+	)
+
+	# The native --opened-at-login branch only sees a second instance's
+	# argv. The primary instance's getLoginItemSettings() cannot help it.
+	replace_once(
+		r'(?<![\w$])(?P<flag>[\w$]+\.[\w$]+)&&(?P<test>(?P<argv>[\w$]+)'
+		r'\.includes\([\w$]+\.[\w$]+\))(?=\?[\w$]+\(\)\.info\('
+		r'"Ignoring a second launch at login while Flow is already running"\))',
+		r'\g<flag>&&(\g<test>||\g<argv>.includes("--hidden"))',
+		'second launch at login',
+	)
 
 first, nl, rest = src.partition("\n")
 if first.startswith("/*!") and first.rstrip().endswith("*/") and nl:

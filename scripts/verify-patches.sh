@@ -24,6 +24,7 @@
 #       pill's footprint on Linux
 #     * linux-status-picker-anchor.sh -> status pill pickers anchored at
 #       the pill on native Wayland (status window bounds added in main)
+#     * linux-cosmic-overlay.sh -> bridge dictation state to the native HUD
 #   renderer bundles:
 #     * linux-renderer-chrome.sh -> remaps the <html> platform class linux->win32
 #     * linux-renderer-treat-as-windows.sh -> widens each renderer's isWindows
@@ -57,10 +58,10 @@ MARKERS=(
   "helper-resolver: Linux helper staged path|F|wispr-flow-linux-helper"
   "helper-env: session env spread into helper spawn|F|WISPR_LINUX_HELPER_ENV"
   "mac-gates: darwin gate before getAppPath|P|if\\(\"darwin\"!==process\\.platform\\)return!1;const[ ]*[\\w\$]+=[\\w\$]+\\.app\\.getAppPath"
-  "renderer-chrome: linux->win32 platform-class remap|F|WISPR_LINUX_WIN32_CHROME"
+  "renderer-chrome: Linux window styling|F|WISPR_LINUX_WIN32_CHROME"
   "window-frame: linux frameless window branch|F|WISPR_LINUX_FRAMELESS"
   "hub-focusable: linux hub window focusable/WM-managed|F|WISPR_LINUX_HUB_FOCUSABLE"
-  "treat-as-windows: linux widens renderer isWindows bind|F|WISPR_LINUX_RENDERER_ISWIN"
+  "treat-as-windows: renderer shortcut defaults|F|WISPR_LINUX_RENDERER_ISWIN"
   "deeplink: linux cold-start argv parse|F|WISPR_LINUX_DEEPLINK"
   "early-singleton: second instance exits before init|F|WISPR_LINUX_EARLY_SINGLETON_V1"
   "disable-pill-drag: linux drag-overlay activation forced false|F|WISPR_LINUX_DISABLE_PILL_DRAG"
@@ -68,7 +69,12 @@ MARKERS=(
   "xdg-data-dir: linux app data and logs under XDG_CONFIG_HOME|F|WISPR_LINUX_XDG_DATA_DIR"
   "autostart: linux login items backed by an XDG autostart entry|F|WISPR_LINUX_AUTOSTART"
   "status-compact: linux status window shrunk to pill size|F|WISPR_LINUX_STATUS_COMPACT"
+  "mic-conflict: skip unsupported monitor|F|WISPR_LINUX_MIC_CONFLICT"
+  "package-updates: skip vendor update check|F|WISPR_LINUX_PACKAGE_UPDATES"
+  "cosmic-overlay: dictation state bridge|F|WISPR_LINUX_COSMIC_OVERLAY"
   "status-picker-anchor: pickers offset by the status window on Wayland|F|WISPR_LINUX_PICKER_ANCHOR"
+  "meeting-loopback: Notetaker system-audio handler on Linux|F|WISPR_LINUX_MEETING_LOOPBACK"
+  "raw-loopback: system-audio request without echo cancellation|F|WISPR_LINUX_RAW_LOOPBACK"
 )
 
 missing=0

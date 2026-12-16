@@ -138,7 +138,7 @@ command() {
 	_doctor_failures=0
 	run _doctor_check_display
 	[[ $output == *"[PASS]"* ]]
-	[[ $output == *"Wayland"* ]]
+	[[ $output == *"native Wayland (default)"* ]]
 	_doctor_check_display >/dev/null
 	[[ $_doctor_failures -eq 0 ]]
 }
@@ -473,4 +473,15 @@ _write_autostart() {
 	chmod -x "$TEST_TMP/a\\b/w.AppImage"
 	run _doctor_check_autostart
 	[[ $output == *"[WARN]"*"which is missing or not executable"* ]]
+}
+
+@test "_doctor_check_input_group: missing membership is informational" {
+	getent() { [[ "$*" == 'group input' ]]; }
+	id() { printf '%s\n' 'users wheel'; }
+
+	run _doctor_check_input_group
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == *'not a member (fallback when ACLs fail)'* ]]
+	[[ "$output" != *'[WARN]'* ]]
+	[[ "$output" != *'usermod'* ]]
 }

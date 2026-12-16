@@ -8,17 +8,31 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ## [Unreleased]
 
+### Added
+
+- Native COSMIC Wayland dictation indicator when the bundled helper supports
+  layer-shell. The indicator shows recording and processing on the active
+  display and passes pointer and keyboard input through to the focused app.
+
 ### Changed
 
-- Wispr Flow 1.6.1337. Upstream's credential store for extension
-  connections now refuses to run on Linux without a Secret Service keyring;
-  see the "Secure credential storage is unavailable" entry in
-  `docs/troubleshooting.md`.
+- Updated Wispr Flow to 1.6.1865. The packaged app keeps the Linux helper
+  for dictation and preserves existing keyboard shortcuts and login settings.
+  On native Wayland the launcher prevents a second launch under X11.
+  COSMIC window tracking and clipboard restoration require a helper with
+  [helper #46](https://github.com/wispr-flow-linux/helper/pull/46).
 - The bundled helper is now v0.1.4. On GNOME 45 and later the status pill
   sits bottom-centre above the dock instead of mid-screen, and lets clicks
   through when it is over a fullscreen app. Log out and back in after
   upgrading so GNOME Shell loads the updated extension. Thanks to
   @crafteraadarsh (helper #16 to #19, #34).
+
+### Fixed
+
+- Notetaker records system audio (the other people in a call) on Linux,
+  not only your mic (#61). It records the default output device, so
+  Wispr's own sounds are included. Thanks to @ThomasHFWright for the
+  diagnosis.
 
 ## [v1.0.5] - 2026-10-28
 

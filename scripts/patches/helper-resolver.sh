@@ -2,12 +2,12 @@
 #===============================================================================
 # patch-helper-resolver.sh
 #
-# Adds a 'linux' branch to the Wispr Flow helper-path resolver in the
+# Routes the Linux branch of the Wispr Flow helper-path resolver in the
 # webpack-bundled Electron main process (.webpack/main/index.js).
 #
 # WHY THIS PATCH EXISTS
 # ---------------------
-# The shipped main bundle resolves the native helper binary with a TWO-WAY
+# Older bundles resolve the native helper binary with a TWO-WAY
 # platform switch (isMac ? <mac path> : <windows path>) and NO Linux case.
 # On Linux, process.platform === 'linux' is neither, so it falls into the
 # Windows branch and builds a path ending in
@@ -16,7 +16,11 @@
 # not exist on Linux -> existsSync() fails -> "Helper service script path not
 # found" -> the entire text-injection feature is dead.
 #
-# UPSTREAM CODE, two shapes so far (see docs/reference/ipc-contract.md S8).
+# In 1.6.1865 the resolver has its own Linux arm after a macOS early return.
+# Replace that arm only. Its target is also used for vendor-only command-line
+# tools that the clean-room IPC helper does not implement.
+#
+# UPSTREAM CODE, legacy shapes (see docs/reference/ipc-contract.md S8).
 # Minified symbols churn per release; the names below are 1.6.897's:
 #          f.tD = ("darwin"===process.platform) i.e. isMac;
 #          S.ZI = the resources root dir (parent of the Release/ folder);
@@ -49,8 +53,7 @@
 #
 # THE PATCH (surgical, one insertion point)
 # -----------------------------------------
-# We do NOT rewrite the nested ternary (fragile to re-derive in minified code
-# and risks the mac/win paths). Instead we PREPEND a Linux case to it:
+# For the legacy shapes, prepend a Linux case to the nested ternary:
 #   const s = "linux"===process.platform
 #     ? (l().info("Running packaged Linux Helper service"),
 #        path.join(process.resourcesPath, "Release", "wispr-flow-linux-helper"))
@@ -77,13 +80,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 patch_begin "WISPR_LINUX_HELPER_BRANCH" "${1:-}" "extract/app/.webpack/main/index.js"
 
 # --- Patch (the one minified symbol used is DERIVED from a developer string) --
-# The logger accessor churns every release, so it is not hardcoded: it is read
-# out of the "Running packaged Windows Helper service" log line. The insertion
-# point is the ternary head, located by the isHelperProcessRunningManually
-# property and the "Running Dev Mac Helper service" log line. Nothing else in
-# the bundle is referenced, so a re-minify that renames every symbol still
-# patches correctly, or fails loudly on the exactly-one assertion -- never a
-# silent no-op.
+# The logger accessor churns every release. Derive it from the packaged
+# Windows log line, then require it in the resolver's Linux or Dev Mac arm.
 python3 - "$BUNDLE" "$MARKER" <<'PY'
 import sys, io, re
 path, marker = sys.argv[1], sys.argv[2]
@@ -103,7 +101,7 @@ if len(lg) != 1:
     sys.exit(f"ERROR: could not uniquely derive logger symbol (candidates: {sorted(lg)}).")
 LOG = lg.pop()
 
-# 2) Anchor: the head of the resolver's isMac ternary, keyed on the Dev-Mac log
+# 2) Legacy anchor: the resolver's isMac ternary, keyed on the Dev-Mac log
 #    line (stable string) and the isHelperProcessRunningManually property.
 #    We PREPEND a Linux case to the ternary rather than inserting a statement
 #    after it, so the anchor holds for both shapes Wispr has shipped:
@@ -112,22 +110,34 @@ LOG = lg.pop()
 #                 `const s=(0,f.j)();if(!fs().existsSync(s))`)
 #    No variable is reassigned, so no const->let flip is needed either.
 head = re.compile(
-    r'(?=[\w$]+\.[\w$]+\?[\w$]+\.[\w$]+\.isHelperProcessRunningManually\?\('
+    r'(?<![\w$])(?=[\w$]+\.[\w$]+\?[\w$]+\.[\w$]+\.isHelperProcessRunningManually\?\('
     + re.escape(LOG) + r'\(\)\.info\(' + Q + r'Running Dev Mac Helper service' + Q + r'\))'
 )
-if len(head.findall(data)) != 1:
-    sys.exit(f"ERROR: expected exactly 1 helper-resolver ternary head, found {len(head.findall(data))}.")
+# 3) Native Linux branch (1.6.1865). Match the complete ternary arm,
+# including its zero-argument resolver call and the following Windows guard.
+# A new vendor call shape must fail closed, even if its log line survives.
+native = re.compile(
+    r'(?<=return )[\w$]+\.[\w$]+\?\(' + re.escape(LOG)
+    + r'\(\)\.info\(' + Q + r'Running Linux Helper service' + Q
+    + r'\),\(0,[\w$]+\.[\w$]+\)\(\)\):'
+    + r'(?=[\w$]+\.[\w$]+\.isHelperProcessRunningManually\|\|!'
+    + r'[\w$]+\.app\.isPackaged\?)'
+)
+sites = list(native.finditer(data)) + list(head.finditer(data))
+if len(sites) != 1:
+    sys.exit(f"ERROR: expected exactly 1 helper-resolver ternary head, found {len(sites)}.")
 
+site = sites[0]
 linux_case = (
     '"linux"===process.platform/*' + marker + '*/?(' + LOG +
     '().info("Running packaged Linux Helper service"),'
     'require("path").join(process.resourcesPath,"Release","wispr-flow-linux-helper")):'
 )
-data = head.sub(lambda m: linux_case, data, count=1)
+data = data[:site.start()] + linux_case + data[site.end():]
 
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
     f.write(data)
-print(f"Patched: derived logger={LOG!r}; Linux case prepended to the resolver ternary.")
+print(f"Patched: derived logger={LOG!r}; Linux resolver uses the staged helper.")
 PY
 
 # --- Verify the result --------------------------------------------------------
@@ -165,8 +175,8 @@ echo "Stage the helper at: <resourcesPath>/Release/wispr-flow-linux-helper (exec
 #    staged helper (and packaging must preserve the mode). This is handled in
 #    build-linux.sh (stage_linux_helper) and verified there.
 #
-# 3. ENV -- the spawn passes a REPLACEMENT env object (sentry/segment/posthog
-#    keys only), NOT a spread of process.env. The Rust helper ignores the
+# 3. ENV -- old releases pass only sentry/segment/posthog keys. As of
+#    1.6.1865 there is also a Linux allowlist. The Rust helper ignores the
 #    telemetry keys, BUT the missing session vars (WAYLAND_DISPLAY/DISPLAY/
 #    XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS) make its backend detection fall
 #    to the no-op `stub` injector -> text injection is silently dead. This is

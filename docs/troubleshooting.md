@@ -454,7 +454,8 @@ See the helper section of [building.md](building.md#the-clean-room-helper-prebui
 ## "Secure credential storage is unavailable on this device."
 
 Connecting an app through Wispr Flow's extension connections fails with
-this error. Dictation is unaffected.
+this error in Wispr Flow 1.6.1297 through 1.6.1337. Dictation is unaffected.
+The check was absent by 1.6.1568.
 
 ### Fix
 

@@ -2,9 +2,11 @@
 #===============================================================================
 # linux-main-shortcut-defaults.sh
 #
-# Makes the Wispr Flow MAIN bundle (.webpack/main/index.js) pick WINDOWS
-# keyboard chords instead of macOS ones inside its shortcuts module, so Linux
-# profiles are seeded with shortcuts that have actual Linux keycodes.
+# Use Ctrl+Super for push-to-talk with the clean-room helper. Wispr 1.6.1865
+# added a third, portal-oriented map and a validator that rejects modifier-only
+# chords. Match just the map, display defaults and validator in both main and
+# renderer builds. Leave platform flags and existing shortcut preferences alone.
+# The two-platform patch below remains for earlier bundles.
 #
 # THE BUG  (upstream issues #33 and #46)
 # --------------------------------------
@@ -90,13 +92,19 @@
 #
 # Usage: linux-main-shortcut-defaults.sh <path-to-.webpack/main/index.js>
 #===============================================================================
-set -euo pipefail
+set -uo pipefail
 
 # shellcheck source=scripts/patches/_lib.sh
-source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
-patch_begin "WISPR_LINUX_MAIN_SHORTCUT_DEFAULTS" "${1:-}" "extract/app/.webpack/main/index.js"
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh" || exit 1
+if [[ "${1:-}" == '--renderer' ]]; then
+	patch_begin 'WISPR_LINUX_RENDERER_ISWIN' "${2:-}" \
+		'extract/app/.webpack/renderer/hub/index.js'
+else
+	patch_begin 'WISPR_LINUX_MAIN_SHORTCUT_DEFAULTS' "${1:-}" \
+		'extract/app/.webpack/main/index.js'
+fi
 
-python3 - "$BUNDLE" "$MARKER" <<'PY'
+python3 - "$BUNDLE" "$MARKER" <<'PY' || exit 1
 import sys, io, re
 
 path, marker = sys.argv[1], sys.argv[2]
@@ -114,26 +122,82 @@ def only(pattern, what, hay=None):
 # --- 1. the WINDOWS chord map: its Popo key is the ctrl+win+space chord -------
 # <winMap>={[<x>]:<enum>.Ptt,[<O>([<keys>.ctrl,<keys>.win,<keys>.space])]:<enum>.Popo,
 win = only(
-    r'(?P<map>[\w$]+)=\{\[[\w$]+\]:(?P<enum>[\w$]+)\.Ptt,'
-    r'\[(?P<O>[\w$]+)\(\[(?P<keys>[\w$]+)\.ctrl,\4\.win,\4\.space\]\)\]:\2\.Popo,',
+    r'(?<![\w$.])(?P<map>[\w$]+)=\{\[(?P<ptt>[\w$]+)\]:(?P<enum>[\w$]+)\.Ptt,'
+    r'\[(?P<O>[\w$]+)\(\[(?P<keys>[\w$]+)\.ctrl,(?P=keys)\.win,(?P=keys)\.space\]\)\]:(?P=enum)\.Popo,',
     "Windows chord map (ctrl+win+space Popo)")
 win_map, enum_obj, chord_fn, keys_obj = (
     win.group('map'), win.group('enum'), win.group('O'), win.group('keys'))
 
 # --- 2. the macOS chord map: its Popo key is the fn+space chord --------------
 mac = only(
-    r'(?P<map>[\w$]+)=\{\[[\w$]+\]:%s\.Ptt,\[%s\(\[%s\.fn,%s\.space\]\)\]:%s\.Popo,'
+    r'(?<![\w$.])(?P<map>[\w$]+)=\{\[(?P<ptt>[\w$]+)\]:%s\.Ptt,\[%s\(\[%s\.fn,%s\.space\]\)\]:%s\.Popo,'
     % tuple(map(re.escape, (enum_obj, chord_fn, keys_obj, keys_obj, enum_obj))),
     "macOS chord map (fn+space Popo)")
 mac_map = mac.group('map')
 
 # --- 3. the ternary selecting between them -> read the platform flag back out -
-sel = only(r'(?P<flag>[\w$]+(?:\.[\w$]+)?)\?%s:%s'
-           % (re.escape(win_map), re.escape(mac_map)),
+platform = r'[\w$]+(?:\.[\w$]+)?'
+sel = only(r'(?<![\w$.])(?P<flag>%s)\?%s:(?:(?P<linux>%s)\?(?P<map>[\w$]+):)?%s(?![\w$])'
+           % (platform, re.escape(win_map), platform, re.escape(mac_map)),
            "winMap/macMap selecting ternary")
 flag = sel.group('flag')
-if '"linux"' in flag:
-    sys.exit(0)   # already accounts for linux
+linux = sel.group('linux')
+renderer = marker == 'WISPR_LINUX_RENDERER_ISWIN'
+if renderer:
+    if not linux:
+        sys.exit("ERROR: missing Linux renderer shortcut map.")
+    # Both platform flags must still come from the same preload bridge.
+    bind = r'(?<![\w$.])([\w$]+)\?\.platform\?\.is%s\?\?!1'
+    windows_bind = only(bind % 'Windows', "renderer isWindows bind")
+    linux_bind = only(bind % 'Linux', "renderer isLinux bind")
+    if windows_bind[1] != linux_bind[1]:
+        sys.exit("ERROR: inconsistent renderer platform bridges.")
+
+if linux:
+    # Some renderers keep unused key initializers in a comma expression
+    # before the Linux map. Fence that prefix at the first object literal.
+    linux_map = only(
+        r'(?<![\w$.])%s=(?:\([^{};]{1,200},)?\{\[(?P<ptt>[\w$]+)\]:%s\.Ptt,'
+        r'\[%s\(\[%s\.ctrl,%s\.shift,%s\.space\]\)\]:%s\.Popo,'
+        % tuple(map(re.escape, (sel['map'], enum_obj, chord_fn, keys_obj,
+                                keys_obj, keys_obj, enum_obj))),
+        "Linux chord map (ctrl+shift+space Popo)")
+    if not (win.start() < mac.start() < linux_map.start() < sel.start()):
+        sys.exit("ERROR: unexpected shortcut map order.")
+
+    # Resolve the PTT and Lens display fallbacks from the three maps, so
+    # even renderers with bare, heavily reused platform locals are safe.
+    maps = (win, linux_map, mac)
+    choices = [(win_map, sel['map'], mac_map), tuple(m['ptt'] for m in maps)]
+    lens = re.compile(r'\[([\w$]+)\]:' + re.escape(enum_obj) + r'\.Lens,')
+    lenses = [lens.match(data, m.end()) for m in maps]
+    if not all(lenses):
+        sys.exit("ERROR: unexpected Lens shortcut defaults.")
+    choices.append(tuple(m[1] for m in lenses))
+    for index, (w, l, m) in enumerate(choices):
+        original = f'{flag}?{w}:{linux}?{l}:{m}'
+        site = re.compile(r'(?<![\w$.])' + re.escape(original) + r'(?![\w$])')
+        tag = f'/*{marker}*/' if index == 0 else ''
+        replacement = f'({flag}||{linux}){tag}?{w}:{m}'
+        data, count = site.subn(lambda _: replacement, data)
+        if count > 2 or (index == 0 and count != 1):
+            sys.exit(f"ERROR: unexpected shortcut selector count {count}.")
+
+    # Only main and the settings renderer carry the full validator.
+    # Keep its conflict, key-count and left/right checks. The extra
+    # one-nonmodifier-key requirement only applies to the vendor portal.
+    q = r'''["'\x60]'''
+    if not renderer or re.search(r'errorCode:' + q + r'(?:no_modifier|linux_one_key)' + q, data):
+        check = only(
+            r'errorCode:' + q + 'no_modifier' + q + r'\}\},[\w$]+='
+            r'\(([\w$]+),([\w$]+)\)=>(?P<gate>' + re.escape(linux) +
+            r'\?\(0,[\w$]+\.[\w$]+\)\(\1,\2,([\w$]+)\):)\4\(\1,\2\)',
+            "portal shortcut validator")
+        data = data[:check.start('gate')] + data[check.end('gate'):]
+    with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
+        f.write(data)
+    print("Selected helper shortcut defaults without changing platform flags.")
+    sys.exit(0)
 
 # --- 4. bound the enclosing webpack module -----------------------------------
 # Module bodies look like `,<id>(e,t,n){"use strict";...`. Walk back to the
@@ -187,17 +251,7 @@ PY
 
 patch_verify_marker
 
-patch_expect_shape -qF '||"linux"===process.platform)/*'"$MARKER"'*/?' \
-  -- 'widened flag not in expected form.'
+patch_expect_shape -qE '\|\|("linux"===process\.platform|[[:alnum:]_$.]+)\)/\*'"$MARKER"'\*/\?' \
+	-- 'widened flag not in expected form.'
 
-patch_finish "Linux now picks the Windows chords in the shortcuts module of $BUNDLE"
-echo
-echo "Effect on a FRESH Linux profile (config.json):"
-echo '  ptt                   "-1"        ->  "162+91"      (Ctrl+Meta)'
-echo '  popo                  "-1+32"     ->  "162+32+91"   (Ctrl+Meta+Space)'
-echo '  lens                  "-1+162"    ->  "162+164+91"  (Ctrl+Alt+Meta)'
-echo '  paste_last_text       "-1+162+86" ->  "160+164+90"  (Shift+Alt+Z)'
-echo '  copy_last_text        "-1+162+67" ->  "160+164+88"  (Shift+Alt+X)'
-echo '  open_meeting_recorder "-1+77"     ->  "91+164+77"   (Meta+Alt+M)'
-echo '  modifierShortcut      "9" (Tab)   ->  "164"         (Alt)'
-echo "  macOS/Windows profiles are unchanged."
+patch_finish "Selected Ctrl+Super as the Linux push-to-talk default in $BUNDLE"

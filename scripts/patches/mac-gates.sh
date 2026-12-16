@@ -51,8 +51,10 @@ if re.search(r'return!1;if\("darwin"!==process\.platform\)return!1;const\s+[\w$]
 #   <id>=()=>{ if(<ident.ident>) return!1; const <id>=<id>.app.getAppPath()
 # From 1.6.1264 the guard is an async arrow (it awaits the move-to-Applications
 # flow), so `async` before the parameter list is optional.
+# In 1.6.1865 the early-out changed from win32 to !darwin. Keep its
+# predicate and the explicit platform check verified in the repacked asar.
 anchor = re.compile(
-    r'([\w$]+=(?:async)?\(\)=>\{if\([\w$]+\.[\w$]+\)return!1;)'  # group 1: arrow + early-out guard
+    r'(?<![\w$])([\w$]+=(?:async)?\(\)=>\{if\(!?[\w$]+\.[\w$]+\)return!1;)'  # group 1: arrow + early-out guard
     r'(const\s+[\w$]+=[\w$]+\.app\.getAppPath\(\))'    # group 2: getAppPath() call
 )
 matches = anchor.findall(src)
