@@ -244,16 +244,27 @@ every database path went through the `~/Library` constant until
 
 ## Upstream's own Linux reads
 
-Upstream reads `"linux"===process.platform` itself in a handful of places,
-and the `upstream` line in `scripts/patches/tripwires.tsv` counts them so a
-new one stops the nightly bump. In 1.6.1655 there are four, and only the
-MeetingDisplayMedia one is patched:
+Version 1.6.1865 has 48 direct `"linux"===process.platform` checks in
+the main bundle, up from four in 1.6.1655. The `upstream` line in
+`scripts/patches/tripwires.tsv` counts them. Many more callers use the
+shared platform flags. Check the functions behind those flags too.
 
-- a `ps` failure falls back to `/proc/<pid>/stat`
-- the home-dir resolver's Linux arm (`/root` or `/home/<user>`)
-- a longer action-completion timeout (60s instead of 30s)
-- MeetingDisplayMedia skips its loopback capture handler
-  (`linux-meeting-loopback.sh` removes the skip, #61)
+- The Linux bootstrap relaunches with `--ozone-platform=x11` when the
+  platform is missing. The launcher supplies the session backend before
+  that decision. Upstream already takes the single-instance lock before
+  loading the app.
+- The four-pipe helper service and the vendor's command-line utilities
+  share a resolver. Only the service accepts our helper's IPC protocol.
+  Redirecting the shared path would start extra daemons for utility calls.
+- The Windows, Linux and macOS shortcut maps now have separate selectors.
+  The evdev helper accepts modifier-only shortcuts. Preserve the Linux
+  platform flags for the rest of the renderer, including its window CSS.
+- Native meeting capture uses `pw-record` or `parec` on Linux. The
+  display-media patch still serves renderer requests for loopback audio.
+- Upstream also handles Linux profile paths, file locks, sleep events,
+  meeting detection, window controls, diagnostics and GPU settings.
+  Its AppImage update and login paths would conflict with the packaged
+  launcher and its XDG autostart entry.
 
 1.6.1297 through 1.6.1337 had a fifth: the extension-connections credential
 store threw "Secure credential storage is unavailable on this device." when

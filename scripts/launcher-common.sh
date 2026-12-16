@@ -110,13 +110,9 @@ check_display() {
 # Detect display backend (Wayland vs X11).
 # Sets: is_wayland
 #
-# Electron 42 auto-detects Wayland/X11 via Ozone, so unlike the Claude
-# reference we do NOT force XWayland: Wispr Flow's keystroke injection
-# uses an in-process /dev/uinput virtual keyboard (not X11 XTEST global
-# hotkeys), so native Wayland is the validated default. WISPR_USE_WAYLAND
-# is retained as an explicit override that maps to native Ozone Wayland
-# flags in build_electron_args; WISPR_USE_X11 is the opposite override
-# (XWayland), for compositors with no Wayland input-shaping path.
+# Wispr 1.6.1865 relaunches itself with --ozone-platform=x11 when
+# the launcher omits the platform. Select the session backend up front
+# so the first process keeps the systemd service and the native overlay.
 detect_display_backend() {
 	is_wayland=false
 	[[ -n ${WAYLAND_DISPLAY:-} ]] && is_wayland=true
@@ -169,9 +165,9 @@ build_electron_args() {
 	[[ $_disable_gpu == true ]] \
 		&& electron_args+=('--disable-gpu' '--disable-software-rasterizer')
 
-	# X11 session: let Electron's Ozone default handle it, no extra flags.
 	if [[ $is_wayland != true ]]; then
 		log_message 'X11 session detected'
+		electron_args+=('--ozone-platform=x11')
 		return
 	fi
 
@@ -203,10 +199,8 @@ build_electron_args() {
 		# GTK from connecting to the compositor (blurry/failed HiDPI).
 		export GDK_BACKEND=wayland
 	else
-		# Default: let Electron 42 auto-detect (Ozone picks Wayland when
-		# WAYLAND_DISPLAY is set). The uinput injection path does not
-		# depend on the toolkit backend, so no override is needed.
-		log_message 'Wayland session - Electron Ozone auto-detect'
+		log_message 'Wayland session - native Wayland (Ozone)'
+		electron_args+=('--ozone-platform=wayland')
 	fi
 }
 

@@ -2,7 +2,8 @@
 #===============================================================================
 # patch-linux-renderer-chrome.sh
 #
-# Remaps the Linux platform class to "win32" in the Wispr Flow renderer hub
+# Keep the native Linux class on bundles with Linux window controls (1.6.1865).
+# On older bundles remap the Linux platform class to "win32" in the renderer hub
 # bundle (.webpack/renderer/hub/index.js) so Linux adopts the entire tested
 # win32 (frameless) CSS stylesheet instead of inheriting the unprefixed,
 # mac-shaped base geometry.
@@ -78,11 +79,17 @@ if len(sites) < 1:
         "than shipping an unpatched bundle."
     )
 
+# Newer builds group .win32 and .linux selectors for the window controls.
+# Preserve the real class when those rules ship in the hub.
+native = re.search(r'\.win32 (\.[\w-]+),\.linux \1\{border-radius:0;', data)
+
 # Build the linux->win32 remap. Use a lambda replacement (concatenation) so no
 # `$1`/`$&` interpolation can corrupt the injected snippet; m.group(1) is the
 # preserved `window.electron.platform.os` chain captured from the match.
 def remap(m):
     chain = m.group(1)
+    if native:
+        return 'classList.add(/*' + marker + '*/' + chain + ')'
     return (
         'classList.add(/*' + marker + '*/"linux"==='
         + chain + '?"win32":' + chain + ')'
@@ -92,8 +99,8 @@ data, n = anchor.subn(remap, data)
 
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
     f.write(data)
-print(f"Patched: rewrote {n} `classList.add(window.electron.platform.os)` "
-      f"site(s) to map linux->win32.")
+style = 'native Linux' if native else 'win32'
+print(f"Patched {n} platform class site(s) to use {style} styling on Linux.")
 PY
 
 # --- Verify the result --------------------------------------------------------
@@ -101,10 +108,4 @@ patch_verify_marker
 
 # Syntax-check: the conditional is a real JS expression; catch a replacement
 # that serializes but doesn't parse before it ever reaches asar.
-patch_finish "Linux->win32 platform-class remap applied to $BUNDLE"
-echo
-echo "Patched renderer now does (conceptually):"
-echo '  document.documentElement.classList.add('
-echo '    "linux" === window.electron.platform.os'
-echo '      ? "win32"                      // Linux adopts the win32 stylesheet'
-echo '      : window.electron.platform.os) // mac/win unchanged'
+patch_finish "Linux window styling selected in $BUNDLE"

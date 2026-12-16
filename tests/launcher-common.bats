@@ -274,21 +274,25 @@ teardown() {
 	! has_electron_arg '--disable-gpu'
 }
 
-@test "build_electron_args: X11 session adds no Wayland flags" {
+@test "build_electron_args: X11 starts directly without relaunching" {
 	is_wayland=false
 	setup_logging
 	build_electron_args deb
-	# shellcheck disable=SC2314
-	! has_electron_arg '--ozone-platform=wayland'
+	has_electron_arg '--ozone-platform=x11'
+	run has_electron_arg '--ozone-platform=wayland'
+	[[ $status -ne 0 ]]
 }
 
-@test "build_electron_args: Wayland default (auto-detect) adds no native flags" {
-	# Default Wayland path: Electron Ozone auto-detect, no forced platform.
+@test "build_electron_args: Wayland prevents the upstream X11 relaunch without enabling IME" {
 	is_wayland=true
 	setup_logging
 	build_electron_args deb
-	# shellcheck disable=SC2314
-	! has_electron_arg '--ozone-platform=wayland'
+	has_electron_arg '--ozone-platform=wayland'
+	run has_electron_arg '--ozone-platform=x11'
+	[[ $status -ne 0 ]]
+	run has_electron_arg '--enable-wayland-ime'
+	[[ $status -ne 0 ]]
+	[[ -z ${GDK_BACKEND:-} ]]
 }
 
 @test "build_electron_args: WISPR_USE_WAYLAND=1 adds native Wayland flags" {
@@ -356,14 +360,12 @@ teardown() {
 	grep -qF 'both set - X11 wins' "$log_file"
 }
 
-@test "build_electron_args: WISPR_USE_X11 ignored on X11 (is_wayland=false)" {
-	# Already X11: Ozone's default is right, and the flag stays out of argv.
+@test "build_electron_args: WISPR_USE_X11 on X11 sets the platform once" {
 	is_wayland=false
 	WISPR_USE_X11=1
 	setup_logging
 	build_electron_args deb
-	run has_electron_arg '--ozone-platform=x11'
-	[[ $status -ne 0 ]]
+	[[ $(printf '%s\n' "${electron_args[@]}" | grep -cFx -- '--ozone-platform=x11') == 1 ]]
 }
 
 @test "build_electron_args: WISPR_USE_X11 must be exactly '1'" {

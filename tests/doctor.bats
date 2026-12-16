@@ -138,7 +138,7 @@ command() {
 	_doctor_failures=0
 	run _doctor_check_display
 	[[ $output == *"[PASS]"* ]]
-	[[ $output == *"Wayland"* ]]
+	[[ $output == *"native Wayland (default)"* ]]
 	_doctor_check_display >/dev/null
 	[[ $_doctor_failures -eq 0 ]]
 }

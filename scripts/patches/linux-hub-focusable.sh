@@ -6,7 +6,7 @@
 #
 # WHY THIS PATCH EXISTS (issue #36)
 # ---------------------------------
-# The Hub BrowserWindow config is created with `focusable:!1` on EVERY
+# Older builds created the Hub BrowserWindow with `focusable:!1` on EVERY
 # platform:
 #
 #   const t={title:"Flow Hub",...,show:!1,...,webPreferences:{...,
@@ -33,6 +33,8 @@
 # Linux evaluates to `true` (normal, WM-managed, focusable window); darwin and
 # win32 evaluate to `false` -- behaviorally identical to the shipped `!1`, so
 # the macOS focus-suppression dance and the Windows treatment are unchanged.
+# Since 1.6.1865 upstream already uses its Linux flag here. Verify that the
+# referenced export tests process.platform and mark the original expression.
 #
 # WHY ONLY THE HUB SITE
 # ---------------------
@@ -77,7 +79,7 @@ with io.open(path, "r", encoding="utf-8", errors="surrogateescape") as f:
 # uncaptured.
 site = re.compile(
     r'("hub","preload\.js"\),[^{}]*\},)'           # g1: preload anchor ->
-    r'focusable:!1\}'                              #     webPreferences close
+    r'focusable:(?P<gate>!1|[\w$]+\.(?P<flag>[\w$]+))\}'
 )
 matches = list(site.finditer(data))
 
@@ -90,26 +92,32 @@ if len(matches) != EXPECTED:
     sys.exit(
         f"ERROR: expected exactly {EXPECTED} Hub focusable window-config "
         f"site(s), found {len(matches)}. Bundle layout may have changed; "
-        f"re-audit the \"hub\",\"preload.js\" / focusable:!1 sites before "
+        f"re-audit the \"hub\",\"preload.js\" / focusable sites before "
         f"patching."
     )
 
-# The marker comment lives inside the rewritten property value so the
-# idempotency grep and this site both key on the same insertion (a re-run
-# short-circuits on the marker grep; the original `focusable:!1` adjacency is
-# gone anyway).
-def fix(m):
-    return (
-        m.group(1)
-        + 'focusable:/*' + marker + '*/"linux"===process.platform}'
+# Verify the export and its local binding in the same platform module.
+# A different platform's flag would have exactly the same shape at the Hub.
+match = matches[0]
+gate = '"linux"===process.platform'
+if match['flag']:
+    quote = r'[`"\']'
+    export = re.compile(
+        r'[,{]' + re.escape(match['flag']) + r':\(\)=>(?P<linux>[\w$]+)(?=[,}])'
+        r'[^;]{0,500};(?:var [^;]{1,500};)?const [^;]{0,400}?'
+        r'(?<![\w$])(?P=linux)=' + quote + r'linux' + quote + r'===process\.platform'
     )
+    if len(export.findall(data)) != 1:
+        sys.exit("ERROR: could not verify the Hub's Linux focusable flag.")
+    gate = match['gate']
+    print("Verified upstream Linux focusable flag for the Hub.")
+else:
+    print("Patched Hub window to be focusable on Linux.")
 
-data = site.sub(fix, data, count=EXPECTED)
+data = data[:match.start('gate')] + '/*' + marker + '*/' + gate + data[match.end('gate'):]
 
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
     f.write(data)
-print(f"Patched: rewrote the Hub config's focusable:!1 to a linux-gated "
-      f"platform expression ({EXPECTED} site).")
 PY
 
 # --- Verify the result --------------------------------------------------------
@@ -118,15 +126,9 @@ patch_verify_marker
 # Confirm the rewritten property is well-formed: the marker must sit inside
 # the focusable value, followed by the linux platform test that closes the
 # Hub config object.
-patch_expect_shape -qF \
-	'focusable:/*'"$MARKER"'*/"linux"===process.platform}' \
+patch_expect_shape -qE \
+	'focusable:/\*'"$MARKER"'\*/("linux"===process\.platform|[[:alnum:]_$]+\.[[:alnum:]_$]+)\}' \
 	-- 'rewritten property not in expected form.'
 
 # Syntax-check the patched bundle.
-patch_finish "Hub window focusable-on-Linux rewrite applied in $BUNDLE"
-echo
-echo "Patched Hub window config now does (conceptually):"
-echo "  {title:'Flow Hub', ..., focusable: isLinux}   // was: focusable: false"
-echo
-echo "Linux gets a normal WM-managed, focusable, Alt+Tab-able Hub window;"
-echo "darwin/win32 still evaluate focusable:false exactly as shipped."
+patch_finish "Hub window focusable on Linux in $BUNDLE"

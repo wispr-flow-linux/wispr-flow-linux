@@ -44,8 +44,11 @@ anchor = re.compile(
 match = locate(anchor, log, 120, 540, 'dictation status bridge')
 
 show_log = rb'Status window is not available or destroyed. Recreating.'
+# 1.6.1865 adds a second defaulted platform flag for Linux. Replay both
+# resolved arguments if the native indicator needs the Electron fallback.
 show_anchor = re.compile(
     rb'(?P<function>' + ident + rb')=\((?P<arg>' + ident + rb')=' + member
+    + rb'(?:,(?P<linux>' + ident + rb')=' + member + rb')?'
     + rb'\)=>\{(?=const (?P<window>' + ident + rb')=' + member
     + rb'\.statusWindow;if\(!(?P=window)\|\|(?P=window)\.isDestroyed\(\)\)'
     + rb'return ' + ident + rb'\(\)\.error\((?P<quote>[`"\'])'
@@ -81,8 +84,9 @@ hook = (
     + options + b'.skipBubbleIPC||' + state + b'.isInstructMode||'
     + state + b'.matchedRouteName?"idle":' + phase + b',' + window + b');'
 )
+args = show['arg'] + (b',' + show['linux'] if show['linux'] else b'')
 defer = (b'if(wisprLinuxCosmicOverlay?.deferShow(()=>'
-         + show['function'] + b'(' + show['arg'] + b')))return;')
+         + show['function'] + b'(' + args + b')))return;')
 keep_hidden = (
     b'if(wisprLinuxHiddenStartup===!0)return '
     + rebuild['logger'] + b'().info("Prepared hidden COSMIC status window");'
@@ -94,6 +98,34 @@ insertions = [
     (rebuild.start('args') + 1, b'wisprLinuxHiddenStartup'),
     (rebuild.end(), keep_hidden),
 ]
+
+# The native COSMIC surface has no X11 window ID. Use the same Electron
+# hit-testing fallback as a failed X11 watch, without spawning a utility
+# with a Wayland handle. XWayland and other desktops keep the vendor path.
+if b'--hold-input-shape' in text or b'--watch-crossings' in text:
+    handle = rb'\.getNativeWindowHandle\(\)\.readUInt32LE\(0\)'
+    held = locate(re.compile(
+        rb'\((?P<win>[\w$]+),(?P<rects>[\w$]+)\)=>\{'
+        rb'if\((?P=win)\.isDestroyed\(\)\)return;'
+        rb'(?=if\([\w$]+\.set\((?P=win),(?P=rects)\),[\w$]+\.has\((?P=win)\))'
+    ), b'--hold-input-shape', 340, 0, 'X11 held region')
+    direct = locate(re.compile(
+        rb'\((?P<win>[\w$]+),[\w$]+,(?P<done>[\w$]+)\)=>\{'
+        rb'if\((?P=win)\.isDestroyed\(\)\)return;'
+        rb'(?=const [\w$]+=(?P=win)' + handle + rb',)'
+    ), b'--hold-input-shape', 650, 0, 'X11 direct region')
+    watch = locate(re.compile(
+        rb'\((?P<win>[\w$]+),\{spawnFn:[\w$]+=[\w$]+,settleMs:[\w$]+=\d+\}'
+        rb'=\{\}\)=>\{(?=const [\w$]+=(?P=win)' + handle + rb';)'
+    ), b'--watch-crossings', 230, 0, 'X11 pointer watch')
+    guard = b'if(wisprLinuxCosmicOverlay)return '
+    insertions.extend([
+        (held.end(), guard + held['win'] + b'.setIgnoreMouseEvents(0==='
+         + held['rects'] + b'.length);'),
+        (direct.end(), guard + direct['done'] + b'?.(!1);'),
+        (watch.end(), guard + b'()=>{};'),
+    ])
+
 for offset, snippet in sorted(insertions, reverse=True):
     text = text[:offset] + snippet + text[offset:]
 bundle.write_bytes(bridge.read_bytes() + b'\n' + text)

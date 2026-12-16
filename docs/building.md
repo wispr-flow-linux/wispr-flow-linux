@@ -202,6 +202,18 @@ the next build. Offline, you can also pre-drop a binary at
 `helper-bin/wispr-flow-linux-helper` — an executable there without a stamp is
 treated as a deliberate local drop and used as-is.
 
+### Optional Linux window utility
+
+Wispr 1.6.1865 also runs a separate executable for window controls such
+as X11 input regions and pointer tracking. For a local package, set
+`WISPR_LINUX_UTILITY_BIN` to the executable at
+`resources/rust-native-helper/wispr-flow-helper` extracted from a verified
+Wispr Linux AppImage of the same version and architecture. The build
+copies that file into the corresponding resources directory. It does
+not fetch the AppImage. Without it, those window operations can log
+missing-file warnings. Keep `HELPER_BIN` pointed at the clean-room
+helper for dictation, clipboard handling and the COSMIC overlay.
+
 ### Native sqlite modules (prebuilt, with an opt-in local rebuild)
 
 Electron 42 ships **V8 14.8 / Node 24.15**, and that combo is where this gets

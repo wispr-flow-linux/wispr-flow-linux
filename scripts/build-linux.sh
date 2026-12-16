@@ -226,6 +226,21 @@ step2_stage_resources() {
       --exclude 'Release/Wispr Flow Helper.exe' \
       "$RESOURCES_SRC/" "$STAGE/" 2>/dev/null \
       || cp -a "$RESOURCES_SRC/." "$STAGE/"   # fallback if rsync absent
+    # The Linux tray reads resources/wispr.png during startup. The
+    # Windows installer carries the same app logo under assets instead.
+    if [[ ! -f "$STAGE/wispr.png" && -f "$STAGE/assets/logos/wispr-logo.png" ]]; then
+      cp "$STAGE/assets/logos/wispr-logo.png" "$STAGE/wispr.png" \
+        || die "Could not stage the Linux tray icon."
+    fi
+    # Linux 1.6.1865 also uses the vendor binary for window utilities.
+    # Keep it separate from the IPC service staged from HELPER_BIN.
+    if [[ -n ${WISPR_LINUX_UTILITY_BIN:-} ]]; then
+      [[ -f $WISPR_LINUX_UTILITY_BIN && -x $WISPR_LINUX_UTILITY_BIN ]] \
+        || die "WISPR_LINUX_UTILITY_BIN must name an executable file."
+      install -Dm755 "$WISPR_LINUX_UTILITY_BIN" \
+        "$STAGE/rust-native-helper/wispr-flow-helper" \
+        || die "Could not stage the Linux window utility."
+    fi
   else
     warn "Resources source missing -- skipping copy."
   fi

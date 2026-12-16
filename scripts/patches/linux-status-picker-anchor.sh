@@ -123,9 +123,12 @@ sites = [
 		+ Q + r'Showing shortcut join drawer' + Q + r'[\s\S]{0,1000}?'
 		+ fwd('contextMenuWindow', 'ShowShortcutJoinDrawer')
 		+ r'\{\.\.\.(?P<arg>' + ID + r'),')),
+	# 1.6.1865 reads the screen point through a Linux-aware helper. It
+	# still returns screen coordinates, including on its Electron fallback.
 	("E DidHide cursor point", 2, "out", re.compile(
 		fwd('statusWindow', 'DidHide') + r'\{cursorScreenPoint:'
-		+ r'(?P<arg>' + ID + r'\.screen\.getCursorScreenPoint\(\))\}')),
+		+ r'(?P<arg>(?:' + ID + r'\.screen\.getCursorScreenPoint'
+		+ r'|\(0,' + ID + r'\.' + ID + r'\))\(\))\}')),
 ]
 
 found = []

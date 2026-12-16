@@ -94,9 +94,12 @@ with io.open(path, "r", encoding="utf-8", errors="surrogateescape") as f:
 # meaning in either shape, since `||` binds tighter than the comma operator.
 # Any other lead is refused: after `&&` or `!` the widening would change the
 # condition, and a bare `(` could be a parameter list or `catch(`.
+# 1.6.1865 already checks win32 || linux on the same platform module.
+# Keep both flags in that case and mark the existing argv handler.
 anchor = re.compile(
     r'(?P<lead>if\(|,)'                             # if( | ,
-    r'(?P<flag>[\w$]+(?:\.[\w$]+)?)\)\{'            #   <winflag>){
+    r'(?P<flag>(?P<module>[\w$]+)(?:\.[\w$]+'
+    r'(?P<linux>\|\|(?P=module)\.[\w$]+)?)?)\)\{'
     r'const\s+[\w$]+='                              #   const <v>=
     r'[\w$]+\('                                     #   <B>(
     r'process\.argv\.find\('                        #   process.argv.find(
@@ -112,6 +115,8 @@ if len(matches) != 1:
     )
 
 flag = matches[0].group('flag')
+if not matches[0].group('linux'):
+    flag += '||"linux"===process.platform'
 
 # Widen the guard: insert the linux clause and the marker right after the `{`
 # that opens the win32-gated block. Build with concatenation so no `$N`/`$&`
@@ -121,7 +126,7 @@ def widen(m):
     open_brace = head.index('){') + 1   # position of `)` before `{`
     # head[:open_brace] == '<lead><flag>)' ; head[open_brace:] == '{const ...'
     return (
-        m.group('lead') + flag + '||"linux"===process.platform)'
+        m.group('lead') + flag + ')'
         '{/*' + marker + '*/'
         + head[open_brace + 1:]          # skip the original '{'
     )
@@ -132,8 +137,7 @@ if n != 1:
 
 with io.open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
     f.write(data)
-print(f"Patched: derived win32 flag={flag!r}; cold-start argv guard widened "
-      f"to include linux (1 site).")
+print(f"Patched: cold-start argv platform guard={flag!r} (1 site).")
 PY
 
 # --- Verify the result --------------------------------------------------------
@@ -141,12 +145,12 @@ patch_verify_marker
 
 # The widened guard must sit immediately before the argv scan (proves we hit the
 # cold-start site, not some unrelated marker placement).
-patch_expect_shape -q '"linux"===process.platform){/\*'"$MARKER"'\*/const' \
+patch_expect_shape -qP '(?:"linux"===process\.platform|([\w$]+)\.[\w$]+\|\|\1\.[\w$]+)\)\{/\*'"$MARKER"'\*/const' \
 	-- 'marker not adjacent to the argv guard.'
 
 # Syntax-check: catch a replacement that serializes but doesn't parse before it
 # ever reaches asar.
-patch_finish "Linux cold-start deep-link guard widened in $BUNDLE"
+patch_finish "Linux cold-start deep-link guard verified in $BUNDLE"
 echo
 echo "Patched startup now does (conceptually):"
 echo "  if (isWin32 || process.platform === 'linux') {"

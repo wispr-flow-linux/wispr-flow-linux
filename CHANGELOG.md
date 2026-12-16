@@ -16,12 +16,11 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
 
 ### Changed
 
-- Wispr Flow 1.6.1710. Upstream removed the fetch-link picker, and with it
-  one of the pickers the status pill anchors on Wayland. It also removed the
-  credential store for extension connections that 1.6.1337 refused to run
-  on Linux without a Secret Service keyring, so the "Secure credential
-  storage is unavailable" entry in `docs/troubleshooting.md` now applies to
-  versions 1.6.1297 through 1.6.1337.
+- Updated Wispr Flow to 1.6.1865. The packaged app keeps the Linux helper
+  for dictation and preserves existing keyboard shortcuts and login settings.
+  On native Wayland the launcher prevents a second launch under X11.
+  COSMIC window tracking and clipboard restoration require a helper with
+  [helper #46](https://github.com/wispr-flow-linux/helper/pull/46).
 - The bundled helper is now v0.1.4. On GNOME 45 and later the status pill
   sits bottom-centre above the dock instead of mid-screen, and lets clicks
   through when it is over a fullscreen app. Log out and back in after

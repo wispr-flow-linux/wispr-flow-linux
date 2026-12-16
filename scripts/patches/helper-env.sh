@@ -7,8 +7,11 @@
 #
 # WHY THIS PATCH EXISTS
 # ---------------------
-# The shipped main bundle spawns the native helper with a REPLACEMENT env
-# object that lists only telemetry keys -- it does NOT spread process.env.
+# The main bundle spawns the native helper with a replacement env object.
+# Older releases list only telemetry keys. In 1.6.1865 a Linux-specific
+# allowlist includes display and bus variables, but still omits the rest of
+# the session environment. Keep the spread first, so the new factory can
+# still supply its own state directory, config path and logging settings.
 # Up to 1.6.7 that object was inline at the spawn site:
 #
 #   helper.process = spawn(s, {
@@ -24,7 +27,7 @@
 #         developmentFileLogging })
 #   ... spawn(s, { stdio:["pipe","pipe","pipe","pipe"], env:N() })
 #
-# The env is still telemetry-only either way, so the bug is unchanged -- but an
+# The env was still telemetry-only either way, so the bug was unchanged. An
 # anchor on the spawn site's `env:{` stopped matching and this patch silently
 # no-op'd (caught by verify-patches.sh, which fails the build on the missing
 # marker). We now anchor on the OBJECT rather than on where it is consumed.
@@ -78,7 +81,7 @@ path, marker = sys.argv[1], sys.argv[2]
 with io.open(path, "r", encoding="utf-8", errors="surrogateescape") as f:
     data = f.read()
 
-# The telemetry-only replacement env object handed to the helper spawn. Anchored
+# The replacement env object handed to the helper spawn. Anchored
 # on its first property name (a preserved developer identifier), so it is found
 # whether the object sits inline at the spawn site (<=1.6.7) or inside a factory
 # the spawn calls (>=1.6.774). Asserted unique. The optional group tolerates an

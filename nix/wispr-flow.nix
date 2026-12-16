@@ -19,7 +19,7 @@
 }:
 let
   pname = "wispr-flow";
-  version = "1.6.1710";
+  version = "1.6.1865";
 
   #============================================================================
   # Source: the user-supplied Wispr Flow Windows installer (a Squirrel .exe).
@@ -199,6 +199,9 @@ stdenvNoCC.mkDerivation {
       --exclude 'app.asar.unpacked' \
       --exclude 'Release/Wispr Flow Helper.exe' \
       "$resources_src/" stage/
+    if [[ ! -f stage/wispr.png ]]; then
+      cp stage/assets/logos/wispr-logo.png stage/wispr.png
+    fi
 
     #-- 3. Unpack app.asar and use the shared, offline patch stage ------------
     asar extract "$resources_src/app.asar" app.asar.contents

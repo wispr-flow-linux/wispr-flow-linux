@@ -143,6 +143,7 @@ validate_app_contents() {
 	local resources_dir="$1"
 
 	assert_file_exists "$resources_dir/app.asar"
+	assert_file_exists "$resources_dir/wispr.png"
 	assert_dir_exists "$resources_dir/app.asar.unpacked"
 	assert_asar_no_patch_backups "$resources_dir/app.asar"
 

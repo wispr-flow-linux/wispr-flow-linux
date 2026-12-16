@@ -2,7 +2,9 @@
 #===============================================================================
 # linux-renderer-treat-as-windows.sh
 #
-# Makes a Wispr Flow RENDERER bundle (.webpack/renderer/<window>/index.js) treat
+# 1.6.1865 has native Linux UI, including its own microphone permission path.
+# Share the main shortcut patch and keep both renderer OS flags accurate.
+# On earlier versions this makes the renderer treat
 # Linux like Windows for its platform-conditional UI, WITHOUT lying to the
 # preload-exposed bridge. It widens the single place each renderer reads the
 # bridged `isWindows` boolean into a module-local, so every downstream consumer
@@ -70,6 +72,11 @@ set -euo pipefail
 # shellcheck source=scripts/patches/_lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 patch_begin "WISPR_LINUX_RENDERER_ISWIN" "${1:-}" "extract/app/.webpack/renderer/hub/index.js"
+
+if grep -qF '?.platform?.isLinux??!1' "$BUNDLE"; then
+	exec bash "$PATCH_LIB_DIR/linux-main-shortcut-defaults.sh" \
+		--renderer "$BUNDLE"
+fi
 
 # --- Patch (window.electron local DERIVED from the match, not hardcoded) -------
 python3 - "$BUNDLE" "$MARKER" <<'PY'
