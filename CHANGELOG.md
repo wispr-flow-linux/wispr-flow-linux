@@ -20,6 +20,12 @@ Flow app version is tracked separately by the `+wispr{X.Y.Z}` suffix.
   upgrading so GNOME Shell loads the updated extension. Thanks to
   @crafteraadarsh (helper #16 to #19, #34).
 
+### Fixed
+
+- The Hub no longer leaks about 0.7 GB of memory per day. Hub banner videos
+  looped without end, also when the Hub was on another workspace, and the
+  Hub renderer grew in native memory. Each video now plays once (#178).
+
 ## [v1.0.5] - 2026-10-28
 
 ### Added

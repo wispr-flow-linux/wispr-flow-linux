@@ -5,6 +5,7 @@
 #   * linux-renderer-chrome.sh           -> remaps the <html> platform class linux->win32
 #   * linux-window-frame.sh              -> frameless hub/settings window on Linux
 #   * linux-hub-focusable.sh             -> hub window focusable/WM-managed on Linux
+#   * linux-hub-video-no-loop.sh         -> hub CloudflareVideo plays once (no loop)
 #   * linux-renderer-treat-as-windows.sh -> widens each renderer's isWindows bind
 #                                           (bridge stays honest; no preload touched)
 #   * mac-gates.sh                       -> Applications-folder guard gated to darwin
@@ -245,6 +246,49 @@ JS
 	run bash "$PATCH_DIR/linux-hub-focusable.sh" "$FIX"
 	[[ "$status" -ne 0 ]]
 	! grep -q 'WISPR_LINUX_HUB_FOCUSABLE' "$FIX"
+}
+
+# =============================================================================
+# linux-hub-video-no-loop.sh
+# =============================================================================
+
+@test "hub-video-no-loop: forces loop off after the props spread" {
+	cat > "$FIX" <<'JS'
+const Qn=(0,f.forwardRef)(({src:e,posterSrc:t,className:a,style:r,...s},o)=>{const d=o,j=()=>{},w=()=>{},S=e;return(0,ce.jsx)("video",{ref:d,src:S,poster:t,className:a,style:r,onCanPlay:w,onError:j,...s})});Qn.displayName="CloudflareVideo";const Jn=Qn;
+const b=(0,ce.jsx)("video",{src:I5,autoPlay:!0,loop:!0,muted:!0});
+JS
+	run bash "$PATCH_DIR/linux-hub-video-no-loop.sh" "$FIX"
+	[[ "$status" -eq 0 ]]
+	grep -qF 'onError:j,...s,loop:/*WISPR_LINUX_HUB_VIDEO_NO_LOOP*/!1})});Qn.displayName="CloudflareVideo"' "$FIX"
+	# a plain <video> outside the component is untouched
+	grep -qF '("video",{src:I5,autoPlay:!0,loop:!0,muted:!0})' "$FIX"
+	node_check "$FIX"
+}
+
+@test "hub-video-no-loop: never spans a nested object (near-miss)" {
+	cat > "$FIX" <<'JS'
+const Qn=(0,f.forwardRef)((p,o)=>(0,ce.jsx)("video",{ref:o,style:{a:1},...p})});Qn.displayName="CloudflareVideo";
+JS
+	run bash "$PATCH_DIR/linux-hub-video-no-loop.sh" "$FIX"
+	[[ "$status" -ne 0 ]]
+	! grep -q 'WISPR_LINUX_HUB_VIDEO_NO_LOOP' "$FIX"
+}
+
+@test "hub-video-no-loop: idempotent on second run" {
+	cat > "$FIX" <<'JS'
+const Qn=(0,f.forwardRef)((p,o)=>{return(0,ce.jsx)("video",{ref:o,src:p.src,...p})});Qn.displayName="CloudflareVideo";
+JS
+	bash "$PATCH_DIR/linux-hub-video-no-loop.sh" "$FIX"
+	assert_idempotent "$PATCH_DIR/linux-hub-video-no-loop.sh" "$FIX"
+}
+
+@test "hub-video-no-loop: bails non-zero when the component is absent" {
+	cat > "$FIX" <<'JS'
+const b=(0,ce.jsx)("video",{src:I5,autoPlay:!0,loop:!0,muted:!0});
+JS
+	run bash "$PATCH_DIR/linux-hub-video-no-loop.sh" "$FIX"
+	[[ "$status" -ne 0 ]]
+	! grep -q 'WISPR_LINUX_HUB_VIDEO_NO_LOOP' "$FIX"
 }
 
 # =============================================================================
