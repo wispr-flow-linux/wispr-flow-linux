@@ -385,6 +385,11 @@ step3_patch_bundle() {
       auto "Running linux-renderer-chrome.sh on $hub_renderer"
       bash "$SCRIPT_DIR/patches/linux-renderer-chrome.sh" "$hub_renderer" \
         || die "Renderer-chrome patch failed -- see linux-renderer-chrome.sh output above."
+      # Hub banner videos loop forever and leak native memory on Linux
+      # (issue #178). Play each clip once.
+      auto "Running linux-hub-video-no-loop.sh on $hub_renderer"
+      bash "$SCRIPT_DIR/patches/linux-hub-video-no-loop.sh" "$hub_renderer" \
+        || die "Hub video no-loop patch failed -- see its output above."
     else
       die "Hub renderer bundle not found at $hub_renderer (its marker is required)."
     fi

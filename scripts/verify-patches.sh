@@ -26,6 +26,7 @@
 #       the pill on native Wayland (status window bounds added in main)
 #   renderer bundles:
 #     * linux-renderer-chrome.sh -> remaps the <html> platform class linux->win32
+#     * linux-hub-video-no-loop.sh -> hub CloudflareVideo plays once
 #     * linux-renderer-treat-as-windows.sh -> widens each renderer's isWindows
 #       bind so its consumers take the Windows branch on Linux (the bridge's
 #       platform.isWindows stays honest/false; no preload is touched)
@@ -58,6 +59,7 @@ MARKERS=(
   "helper-env: session env spread into helper spawn|F|WISPR_LINUX_HELPER_ENV"
   "mac-gates: darwin gate before getAppPath|P|if\\(\"darwin\"!==process\\.platform\\)return!1;const[ ]*[\\w\$]+=[\\w\$]+\\.app\\.getAppPath"
   "renderer-chrome: linux->win32 platform-class remap|F|WISPR_LINUX_WIN32_CHROME"
+  "hub-video-no-loop: hub CloudflareVideo loop forced off|F|WISPR_LINUX_HUB_VIDEO_NO_LOOP"
   "window-frame: linux frameless window branch|F|WISPR_LINUX_FRAMELESS"
   "hub-focusable: linux hub window focusable/WM-managed|F|WISPR_LINUX_HUB_FOCUSABLE"
   "treat-as-windows: linux widens renderer isWindows bind|F|WISPR_LINUX_RENDERER_ISWIN"
